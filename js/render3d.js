@@ -431,7 +431,7 @@ function attachWeapon(Hm, w) {
     mesh(new THREE.BoxGeometry(0.07 + w.tier * 0.008, L, 0.018), steel, 0, 0.14 + L / 2, 0, g);
     const tip = mesh(new THREE.ConeGeometry(0.05, 0.14, 4), steel, 0, 0.14 + L + 0.07, 0, g); tip.scale.z = 0.3; tip.rotation.y = Math.PI / 4;
   } else if (w.wtype === 'baculo') {
-    const g = new THREE.Group(); Hm.handR.add(g);
+    const g = new THREE.Group(); if (Hm.kind === 'real') { g.rotation.x = Math.PI; g.position.y = 0.3; } Hm.handR.add(g);
     mesh(new THREE.CylinderGeometry(0.026, 0.034, 1.8, 8), M(0x4e3424, { r: 0.85, nm: TEX.furN }), 0, 0.35, 0, g);
     glowM = M(w.orb ?? ORB_COL[w.tier] ?? 0x90caf9, { e: w.orb ?? ORB_COL[w.tier] ?? 0x90caf9, ei: 1.8, r: 0.2 });
     glowM.userData.base = { c: glowM.emissive.clone(), i: 1.8 };
