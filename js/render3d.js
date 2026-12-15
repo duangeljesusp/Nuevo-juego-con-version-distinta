@@ -10,6 +10,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 // ---------------- renderer ----------------
 const canvas = document.getElementById('world');
@@ -269,9 +271,30 @@ function instanced(geo, mat, list, shadow = true) {
     o.position.set(t.x, t.y, t.z); o.rotation.set(t.rx || 0, t.ry || 0, t.rz || 0); o.scale.setScalar(t.s); if (t.sy) o.scale.y *= t.sy;
     o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (t.c) im.setColorAt(i, t.c);
   });
-  im.castShadow = shadow; im.receiveShadow = true; world.add(im); return im;
+  im.castShadow = shadow; im.receiveShadow = true; world.add(im); im.userData.list = list; return im;
+}
+let occl = [];
+const _mo = new THREE.Object3D();
+function updOcclusion() {
+  const p = G.p; if (!p || !occl.length) return;
+  const cx = camera.position.x, cz = camera.position.z, dx = p.x - cx, dz = p.y - cz, L2 = dx * dx + dz * dz || 1;
+  for (const im of occl) {
+    const list = im.userData.list; let dirty = false;
+    list.forEach((t, i) => {
+      const u = ((t.x - cx) * dx + (t.z - cz) * dz) / L2;
+      let hide = false;
+      if (u > -0.1 && u < 1.08) { const qx = cx + dx * u - t.x, qz = cz + dz * u - t.z; hide = qx * qx + qz * qz < 2.6 * t.s * t.s; }
+      if (hide !== !!t.hid) {
+        t.hid = hide; dirty = true;
+        _mo.position.set(t.x, t.y, t.z); _mo.rotation.set(0, t.ry || 0, 0); _mo.scale.setScalar(hide ? 0.0001 : t.s); if (t.sy && !hide) _mo.scale.y *= t.sy;
+        _mo.updateMatrix(); im.setMatrixAt(i, _mo.matrix);
+      }
+    });
+    if (dirty) im.instanceMatrix.needsUpdate = true;
+  }
 }
 function buildFlora(m, f) {
+  occl = [];
   const n = m.n, th = m.def.theme, rnd = mulberry32(hashStr(m.id + 'flora'));
   const trees = [], rocks = [];
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -288,14 +311,14 @@ function buildFlora(m, f) {
     const g = jitter(new THREE.ConeGeometry(0.5, 2.8, 8, 4), 0.25, 5); g.translate(0, 1.3, 0);
     const mat = M(0x5d4a3c, { map: TEX.rock, nm: TEX.rockN, ns: 1, r: 0.9 });
     trees.forEach(t => { t.sy = 0.7 + rnd() * 0.9; });
-    instanced(g, mat, trees);
+    occl.push(instanced(g, mat, trees));
   } else {
     const trunkG = new THREE.CylinderGeometry(0.09, 0.16, th === 'city' ? 2.0 : 1.4, 7); trunkG.translate(0, th === 'city' ? 1.0 : 0.7, 0);
-    instanced(trunkG, M(0x4a3426, { map: TEX.rock, nm: TEX.rockN, r: 0.95 }), trees);
+    occl.push(instanced(trunkG, M(0x4a3426, { map: TEX.rock, nm: TEX.rockN, r: 0.95 }), trees));
     const fol = th === 'city' ? roundTreeGeo() : pineGeo();
     const fm = M(0xffffff, { r: 0.9, nm: TEX.furN, ns: 0.6 });
     if (th === 'ice') col(0x2b4a3a, 0xe9f1f6); else if (th === 'city') col(0x2f6a28, 0x4f8a34); else col(0x173f1c, 0x2d5d2a);
-    instanced(fol, fm, trees);
+    occl.push(instanced(fol, fm, trees));
   }
   if (rocks.length) {
     const g = jitter(new THREE.DodecahedronGeometry(0.55, 1), 0.35, 7); g.scale(1, 0.65, 1); g.translate(0, 0.2, 0);
@@ -400,7 +423,7 @@ function attachWeapon(Hm, w) {
   const gold = M(0xc9a040, { m: 1, r: 0.3 }), leather = M(0x3a2418, { r: 0.8 });
   let glowM = steel;
   if (w.wtype === 'espada') {
-    const g = new THREE.Group(); g.rotation.x = Math.PI / 2 - 0.5; Hm.handR.add(g);
+    const g = new THREE.Group(); g.rotation.x = Hm.kind === 'real' ? 0 : Math.PI / 2 - 0.5; Hm.handR.add(g);
     mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.22, 8), leather, 0, 0, 0, g);
     mesh(new THREE.SphereGeometry(0.04, 8, 6), gold, 0, -0.12, 0, g);
     mesh(new THREE.BoxGeometry(0.26 + w.tier * 0.03, 0.045, 0.06), gold, 0, 0.12, 0, g);
@@ -435,12 +458,12 @@ function attachWings(Hm, w) {
   const geo = new THREE.ShapeGeometry(wingShape(), 18);
   const fen = w.tier === 1, gl = (w.lvl || 0) * 0.05;
   const outer = fen ? M(0xff5a1f, { e: 0xff3a0a, ei: 1.6 + gl, ds: true, r: 0.5, t: true, op: 0.96 })
-                    : M(0xf3f8ff, { e: 0xbfe3ff, ei: 0.25 + gl, ds: true, r: 0.55, t: true, op: 0.93 });
+                    : M(0xe8eef6, { e: 0xbfe3ff, ei: 0.04 + gl * 0.3, ds: true, r: 0.55, t: true, op: 0.93 });
   const inner = fen ? M(0xffd54f, { e: 0xffb300, ei: 2.2 + gl, ds: true, r: 0.5 })
-                    : M(0xdde9f7, { e: 0x9fc8ff, ei: 0.35 + gl, ds: true, r: 0.6 });
+                    : M(0xd0dcea, { e: 0x9fc8ff, ei: 0.06 + gl * 0.3, ds: true, r: 0.6 });
   Hm.wings = [];
   for (const s of [-1, 1]) {
-    const piv = new THREE.Group(); piv.position.set(s * 0.07, 1.47, -0.17); Hm.body.add(piv);
+    const piv = new THREE.Group(); if (Hm.back) { piv.position.set(s * 0.07, 0.12, -0.14); Hm.back.add(piv); } else { piv.position.set(s * 0.07, 1.47, -0.17); Hm.body.add(piv); }
     const a = new THREE.Mesh(geo, outer); a.scale.set(s * 1.2, 1.2, 1); a.castShadow = true; piv.add(a);
     const b = new THREE.Mesh(geo, inner); b.scale.set(s * 0.78, 0.78, 1); b.position.z = 0.01; piv.add(b);
     Hm.wings.push({ piv, s });
@@ -540,6 +563,106 @@ function animHumanoid(Hm, s, dt, t) {
   }
 }
 
+// ---------------- personajes realistas (glTF con esqueleto) ----------------
+const MODELS = {};
+async function loadModels() {
+  const urls = window.__MODELS || { soldier: 'assets/Soldier.glb', michelle: 'assets/Michelle.glb' };
+  const L = new GLTFLoader();
+  const [s, m] = await Promise.all([L.loadAsync(urls.soldier), L.loadAsync(urls.michelle)]);
+  const clips = {}; for (const c of s.animations) clips[c.name.toLowerCase()] = c;
+  const strip = c => { const k = c.clone(); k.tracks = k.tracks.filter(t => !t.name.endsWith('.position')); return k; };
+  MODELS.soldier = prepModel(s.scene, clips);
+  MODELS.michelle = prepModel(m.scene, { idle: strip(clips.idle), walk: strip(clips.walk), run: strip(clips.run) });
+}
+function prepModel(sc, clips) {
+  sc.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(sc), h = box.max.y - box.min.y;
+  sc.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  return { scene: sc, clips, scale: 1.8 / h, minY: box.min.y };
+}
+function socket(bone) {
+  const g = new THREE.Group(); bone.add(g);
+  const ws = new THREE.Vector3(); bone.getWorldScale(ws); g.scale.set(1 / ws.x, 1 / ws.y, 1 / ws.z); return g;
+}
+const TIER_TINT = [0xa88462, 0xd8a070, 0x9cc89a, 0xffffff, 0xe06a6a];
+function buildChar(o) {
+  const base = o.model && MODELS[o.model]; if (!base) return buildHumanoid(o);
+  const Hm = { root: new THREE.Group(), body: new THREE.Group(), kind: 'real', cls: o.cls }; Hm.root.add(Hm.body);
+  const k = o.scale || 1, m = SkeletonUtils.clone(base.scene);
+  m.scale.setScalar(base.scale * k); m.position.y = -base.minY * base.scale * k; Hm.body.add(m);
+  const a = o.armor, girl = o.model === 'michelle';
+  m.traverse(c => {
+    if (!c.isMesh) return;
+    c.material = c.material.clone(); const mt = c.material, visor = /visor/i.test(c.name);
+    if (visor) { if (o.eyeGlow) { mt.emissive = new THREE.Color(o.eyeGlow); mt.emissiveIntensity = 2.5; } return; }
+    let tint = o.tint != null ? new THREE.Color(o.tint) : null;
+    if (a) tint = new THREE.Color(TIER_TINT[a.tier] || 0xffffff);
+    if (tint) mt.color.copy(new THREE.Color(0xffffff).lerp(tint, o.tintK ?? (girl ? 0.35 : 0.5)));
+    if (a && !girl) { mt.metalness = a.tier >= 1 ? 0.55 + a.tier * 0.1 : 0.1; mt.roughness = a.tier >= 3 ? 0.3 : 0.55; }
+    if (o.metal != null) { mt.metalness = o.metal; mt.roughness = 0.3; }
+    if (a && a.exc) { mt.emissive = new THREE.Color(0x2aff00); mt.emissiveIntensity = 0.08; }
+    else if (a && a.lvl >= 9) { mt.emissive = new THREE.Color(0xffb020); mt.emissiveIntensity = 0.08; }
+  });
+  Hm.mixer = new THREE.AnimationMixer(m); Hm.acts = {};
+  for (const n of ['idle', 'walk', 'run']) if (base.clips[n]) Hm.acts[n] = Hm.mixer.clipAction(base.clips[n]);
+  Hm.cur = Hm.acts.idle; Hm.cur.play(); Hm.mixer.update(Math.random() * 2);
+  m.updateMatrixWorld(true);
+  const B = n => m.getObjectByName('mixamorig' + n);
+  Hm.bones = { ra: B('RightArm'), rfa: B('RightForeArm'), la: B('LeftArm'), lfa: B('LeftForeArm'), sp: B('Spine1') };
+  const gR = socket(B('RightHand')), gL = socket(B('LeftHand'));
+  Hm.handR = new THREE.Group(); Hm.handR.position.set(0, 0.08, 0.02); Hm.handR.rotation.set(GRIP.rx, GRIP.ry, GRIP.rz); gR.add(Hm.handR);
+  Hm.handL = new THREE.Group(); Hm.handL.position.set(0, 0.08, 0.02); Hm.handL.rotation.set(GRIP.lx, GRIP.ly, GRIP.lz); gL.add(Hm.handL);
+  Hm.back = socket(B('Spine2')); Hm.headS = socket(B('Head'));
+  if (o.hat) {
+    const hm = M(o.hatCol ?? 0x2d1f5a, { r: 0.9, nm: TEX.furN });
+    mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.02, 24), hm, 0, 0.2, 0, Hm.headS);
+    const cone = mesh(new THREE.ConeGeometry(0.15, 0.48, 18), hm, 0, 0.44, -0.03, Hm.headS); cone.rotation.x = -0.25;
+  }
+  if (o.crown) {
+    const gm = M(0xffcc33, { m: 1, r: 0.25, e: 0xffa000, ei: 0.3 });
+    mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.07, 12, 1, true), gm, 0, 0.22, 0, Hm.headS);
+    for (let i = 0; i < 6; i++) mesh(new THREE.ConeGeometry(0.025, 0.1, 5), gm, Math.cos(i * 1.047) * 0.125, 0.29, Math.sin(i * 1.047) * 0.125, Hm.headS);
+  }
+  if (o.weapon) attachWeapon(Hm, o.weapon);
+  if (o.wings) attachWings(Hm, o.wings);
+  if (o.aura) {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.85, 48), glowMat(o.aura, 0.5)); r.rotation.x = -Math.PI / 2; r.position.y = 0.05; Hm.root.add(r); Hm.aura = r;
+    const r2 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.9, 24, 1, true), glowMat(o.aura, 0.025)); r2.position.y = 0.95; Hm.root.add(r2);
+  }
+  return Hm;
+}
+const GRIP = { rx: 1.3, ry: 0, rz: 0, lx: 0, ly: 0, lz: 0 };
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _ax = new THREE.Vector3();
+function rotBone(bone, x, y, z, ang, Hm) {
+  if (!bone || !ang) return;
+  bone.parent.getWorldQuaternion(_q1); Hm.root.getWorldQuaternion(_q2);
+  _ax.set(x, y, z).applyQuaternion(_q2); _q3.setFromAxisAngle(_ax, ang);
+  const inv = _q1.clone().invert(); bone.quaternion.premultiply(inv.multiply(_q3).multiply(_q1));
+}
+function animReal(Hm, s, dt, t) {
+  const want = s.moving ? (s.run ? 'run' : 'walk') : 'idle', nx = Hm.acts[want] || Hm.acts.idle;
+  if (nx !== Hm.cur) { nx.reset().play(); Hm.cur.crossFadeTo(nx, 0.2, false); Hm.cur = nx; }
+  Hm.mixer.update(dt);
+  const atk = s.atk || 0;
+  if (atk > 0 || Hm.wtype === 'arco' || Hm.wtype === 'baculo') {
+    Hm.root.updateMatrixWorld(true);
+    if (atk > 0) {
+      const k = 1 - atk / (s.atkDur || 0.25);
+      if (Hm.wtype === 'baculo') { rotBone(Hm.bones.ra, 1, 0, 0, -1.4, Hm); }
+      else if (Hm.wtype === 'arco') { rotBone(Hm.bones.la, 1, 0, 0, -1.5, Hm); rotBone(Hm.bones.ra, 1, 0, 0, -1.3, Hm); rotBone(Hm.bones.rfa, 0, 1, 0, 0.6, Hm); }
+      else { rotBone(Hm.bones.sp, 0, 1, 0, 0.5 - k * 1.0, Hm); rotBone(Hm.bones.ra, 1, 0, 0, -2.7 + k * 2.3, Hm); }
+    }
+  }
+  if (Hm.wings) for (const wg of Hm.wings) wg.piv.rotation.y = wg.s * (0.5 + Math.sin(t * 3.2) * 0.28);
+  if (Hm.aura) { Hm.aura.rotation.z += dt; Hm.aura.material.opacity = 0.22 + Math.sin(t * 3) * 0.08; }
+  if (Hm.weaponMat) {
+    const g = Hm.customGlow ? { c: new THREE.Color(Hm.customGlow), i: 2.2 } : glowOf(Hm.weaponLvl, t), base = Hm.weaponMat.userData.base;
+    if (g) { Hm.weaponMat.emissive.copy(g.c); Hm.weaponMat.emissiveIntensity = g.i * (0.85 + Math.sin(t * 4) * 0.15); }
+    else if (base) { Hm.weaponMat.emissive.copy(base.c); Hm.weaponMat.emissiveIntensity = base.i; }
+  }
+}
+function animAny(Hm, s, dt, t) { if (Hm.kind === 'real') animReal(Hm, s, dt, t); else animHumanoid(Hm, s, dt, t); }
+
 // ---------------- monstruos ----------------
 function furM(c) { return M(c, { r: 0.95, nm: TEX.furN, ns: 1 }); }
 function buildSpider(d) {
@@ -613,10 +736,10 @@ function buildMonster(m) {
     case 'lobo': case 'yeti': Hm = buildBeast(d, m.type); break;
     case 'golem': Hm = buildGolem(d); break;
     case 'espectro': Hm = buildGhost(d); break;
-    case 'goblin': Hm = buildHumanoid({ skin: 0x6c8f35, cloth: 0x5a4630, pants: 0x3d2f20, ears: true, eyeGlow: 0xffd000, weapon: { wtype: 'espada', tier: 0, lvl: 0 } }); break;
-    case 'esqueleto': Hm = buildHumanoid({ skin: 0xe6dfcc, skinR: 0.5, cloth: 0xd8d0bc, pants: 0xcfc7b2, eyeGlow: 0xff3000, weapon: { wtype: 'espada', tier: 1, lvl: 0 } }); break;
-    case 'brujo': Hm = buildHumanoid({ skin: 0x9c8f86, cloth: 0x4a1d5c, robe: true, hood: true, eyeGlow: 0xd05cff, weapon: { wtype: 'baculo', tier: 2, lvl: 0, orb: 0xc05cff } }); break;
-    case 'rey': Hm = buildHumanoid({ skin: 0xbfe6ff, armorMat: M(0x2f5f9e, { m: 0.9, r: 0.25, nm: TEX.rockN, ns: 0.3 }), armor: null, cloth: 0x1e3c6a, crown: true, cape: 0x0d2a55, eyeGlow: 0x7fdcff, gloves: true, aura: 0x7fdcff, weapon: { wtype: 'espada', tier: 4, lvl: 0, glow: 0x7fdcff } }); break;
+    case 'goblin': Hm = buildChar({ model: 'soldier', tint: 0x7da040, scale: 0.85, tintK: 0.9, skin: 0x6c8f35, cloth: 0x5a4630, pants: 0x3d2f20, ears: true, eyeGlow: 0xffd000, weapon: { wtype: 'espada', tier: 0, lvl: 0 } }); break;
+    case 'esqueleto': Hm = buildChar({ model: 'soldier', tint: 0xeee6d0, tintK: 0.9, skin: 0xe6dfcc, skinR: 0.5, cloth: 0xd8d0bc, pants: 0xcfc7b2, eyeGlow: 0xff3000, weapon: { wtype: 'espada', tier: 1, lvl: 0 } }); break;
+    case 'brujo': Hm = buildChar({ model: 'soldier', tint: 0x6a3488, hat: true, tintK: 0.9, hatCol: 0x2a0f38, skin: 0x9c8f86, cloth: 0x4a1d5c, robe: true, hood: true, eyeGlow: 0xd05cff, weapon: { wtype: 'baculo', tier: 2, lvl: 0, orb: 0xc05cff } }); break;
+    case 'rey': Hm = buildChar({ model: 'soldier', tint: 0x9cc8ff, metal: 0.9, tintK: 0.9, skin: 0xbfe6ff, armorMat: M(0x2f5f9e, { m: 0.9, r: 0.25, nm: TEX.rockN, ns: 0.3 }), armor: null, cloth: 0x1e3c6a, crown: true, cape: 0x0d2a55, eyeGlow: 0x7fdcff, gloves: true, aura: 0x7fdcff, weapon: { wtype: 'espada', tier: 4, lvl: 0, glow: 0x7fdcff } }); break;
     default: Hm = buildHumanoid({ cloth: d.color });
   }
   const sc = (d.size || 0.8) * MON_SCALE * (Hm.kind === 'humanoid' ? 1 : 1);
@@ -630,7 +753,7 @@ function animMonster(Hm, m, dt, t) {
   const mv = m.moving ? 1 : 0;
   Hm.walk += dt * (m.d.speed || 1.8) * 4 * mv;
   const cd = m.d.boss ? 1.1 : 1.4, atk = m.aggro && !m.moving ? clamp((m.atkCd - (cd - 0.35)) / 0.35, 0, 1) : 0;
-  if (Hm.kind === 'humanoid') animHumanoid(Hm, { moving: m.moving, walk: Hm.walk, atk: atk * 0.25 }, dt, t);
+  if (Hm.kind === 'humanoid' || Hm.kind === 'real') animAny(Hm, { moving: m.moving, walk: Hm.walk, atk: atk * 0.25, run: m.aggro }, dt, t);
   else if (Hm.kind === 'spider') {
     Hm.legs.forEach((l, i) => l.rotation.x = Math.sin(Hm.walk * 2 + i * 1.3) * 0.35 * (mv + 0.1));
     Hm.body.position.y = Math.abs(Math.sin(Hm.walk * 2)) * 0.04 + atk * 0.15;
@@ -653,9 +776,9 @@ function animMonster(Hm, m, dt, t) {
 
 // ---------------- jugador ----------------
 const CLS3 = {
-  caballero: { cloth: 0x7a1f1f, hair: 0x4e3423, cape: 0x8b1a1a },
-  hechicero: { cloth: 0x3b2a6b, hair: 0xd9d9d9, robe: true, hat: true },
-  arquera: { cloth: 0x2e6b35, hair: 0xe6c35c, pony: true }
+  caballero: { model: 'soldier', tint: 0xb89a7a, cloth: 0x7a1f1f, hair: 0x4e3423, cape: 0x8b1a1a },
+  hechicero: { model: 'soldier', tint: 0x7a66c0, cloth: 0x3b2a6b, hair: 0xd9d9d9, robe: true, hat: true },
+  arquera: { model: 'michelle', cloth: 0x2e6b35, hair: 0xe6c35c, pony: true }
 };
 function sigOf(p) {
   const e = p.eq, f = it => it ? `${it.kind}${it.tier}.${it.lvl}.${it.exc ? 1 : 0}` : '-';
@@ -663,15 +786,15 @@ function sigOf(p) {
 }
 function buildPlayer(p) {
   const e = p.eq, set9 = e.armor && e.helm && e.boots && Math.min(e.armor.lvl, e.helm.lvl, e.boots.lvl) >= 9;
-  return buildHumanoid({
+  return buildChar({
     ...CLS3[p.cls], cls: p.cls, armor: e.armor, helm: e.helm, boots: e.boots, gloves: !!e.armor && e.armor.tier >= 2,
     weapon: e.weapon, wings: e.wings, aura: set9 ? 0xffc93c : null
   });
 }
 const NPC3 = {
-  mercader: { cloth: 0xc77a2a, robe: true, hair: 0x2b1b10, pony: true },
-  alquimista: { cloth: 0x5e2a7a, robe: true, hood: true, skin: 0xc99b78, weapon: { wtype: 'baculo', tier: 3, lvl: 0 } },
-  guia: { cloth: 0x2f7fb3, hair: 0xe9d07a, pony: true, cape: 0x1f5f8a }
+  mercader: { model: 'michelle', tint: 0xffc890, cloth: 0xc77a2a, robe: true, hair: 0x2b1b10, pony: true },
+  alquimista: { model: 'soldier', tint: 0x8a50a8, hat: true, hatCol: 0x3a1a4a, cloth: 0x5e2a7a, robe: true, hood: true, skin: 0xc99b78, weapon: { wtype: 'baculo', tier: 3, lvl: 0 } },
+  guia: { model: 'michelle', cloth: 0x2f7fb3, hair: 0xe9d07a, pony: true, cape: 0x1f5f8a }
 };
 
 // ---------------- partículas ambientales ----------------
@@ -718,7 +841,7 @@ function buildMap(m) {
   if (theme === 'city') buildCity(m);
   for (const pt of m.def.portals) buildPortal(pt, m);
   for (const n of (m.def.npcs || [])) {
-    const Hm = buildHumanoid({ ...NPC3[n.id], skin: NPC3[n.id].skin ?? 0xe3b58e });
+    const Hm = buildChar({ ...NPC3[n.id], skin: NPC3[n.id].skin ?? 0xe3b58e });
     Hm.root.position.set(n.x + 0.5, H(n.x + 0.5, n.y + 0.5), n.y + 0.5); Hm.root.rotation.y = 0.8;
     shadowAll(Hm.root); world.add(Hm.root); npcs.push(Hm);
   }
@@ -732,7 +855,7 @@ const marks = {};
 function shadowAll(o) { o.traverse(c => { if (c.isMesh && !c.material.blending) { } if (c.isMesh) { c.castShadow = c.castShadow !== false; } }); }
 
 // ---------------- cámara ----------------
-const camS = { yaw: Math.PI / 4, pitch: 0.92, dist: 13, tgt: new THREE.Vector3(), snap: true };
+const camS = { yaw: Math.PI / 4, pitch: 0.72, dist: 12, tgt: new THREE.Vector3(), snap: true };
 function updCamera(dt) {
   const p = G.p; if (!p) return;
   camS.yaw += (G.rot || 0) * dt * 1.8;
@@ -846,9 +969,9 @@ function render(dt) {
   player.root.position.set(p.x, H(p.x, p.y), p.y);
   player.root.visible = p.hp > 0;
   turn(player.root, dirToRot(p.dir ?? 0.8), dt);
-  animHumanoid(player, { moving: p.moving, walk: p.walk, atk: p.anim, atkDur: p.anim > 0.26 ? 0.35 : 0.25 }, dt, T);
+  animAny(player, { run: true, moving: p.moving, walk: p.walk, atk: p.anim, atkDur: p.anim > 0.26 ? 0.35 : 0.25 }, dt, T);
   // npcs
-  npcs.forEach((n, i) => animHumanoid(n, { moving: false, walk: 0, atk: 0 }, dt, T + i));
+  npcs.forEach((n, i) => animAny(n, { moving: false, walk: 0, atk: 0 }, dt, T + i));
   // monstruos
   syncMap(ents.mon, G.monsters, m => buildMonster(m), (Hm, m) => {
     if (m.dead) {
@@ -887,6 +1010,7 @@ function render(dt) {
   if (water && water.material.userData.scroll) { const s = water.material.userData.scroll; s.offset.x += dt * 0.01; s.offset.y += dt * 0.006; }
   updParticles(dt, T);
   updCamera(dt);
+  updOcclusion();
   composer.render();
 }
 
@@ -903,9 +1027,13 @@ function unproject(sx, sy) {
   return { x: _hit.x, y: _hit.z };
 }
 
-window.R3 = {
+const R3api = {
   buildMap, render, project, unproject, height: H,
   zoom(d) { camS.dist = clamp(camS.dist + d, 6, 24); },
   rotate(d) { camS.yaw += d; }
 };
-const ld = document.getElementById('loading'); if (ld) ld.classList.add('hidden');
+R3api.GRIP = GRIP; R3api.MODELS = MODELS;
+loadModels().catch(e => console.error('modelos', e)).finally(() => {
+  window.R3 = R3api;
+  const ld = document.getElementById('loading'); if (ld) ld.classList.add('hidden');
+});

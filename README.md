@@ -61,3 +61,6 @@ js/game.js      bucle del juego, combate, IA, dibujo del mundo
 ## ⚖️ Aviso
 
 Proyecto original. Las mecánicas están inspiradas en el género ARPG/MMORPG clásico; los nombres, mapas, personajes y arte son propios.
+
+## Modelos 3D
+Los personajes usan los modelos de ejemplo de three.js (Soldier.glb y Michelle.glb, creados con Adobe Mixamo) en assets/. Para publicar el juego comercialmente, revisa los términos de Mixamo o cámbialos por modelos propios o CC0.
