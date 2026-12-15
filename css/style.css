@@ -1,7 +1,8 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #05060a; color: #e8e6e3;
   font-family: 'Segoe UI', Tahoma, sans-serif; user-select: none; }
-#game { position: fixed; inset: 0; display: block; }
+#world, #game { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+#loading { color: #ffcc80; font-size: 13px; margin-top: 6px; }
 .hidden { display: none !important; }
 button { font-family: inherit; cursor: pointer; }
 kbd { font-family: inherit; }

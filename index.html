@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <canvas id="world"></canvas>
   <canvas id="game"></canvas>
 
   <!-- ===== Menú principal ===== -->
@@ -22,7 +23,8 @@
         <button id="create-btn" class="big">Entrar a Eternia</button>
       </div>
       <div id="name-err"></div>
-      <p class="credits">Proyecto original inspirado en los ARPG/MMORPG clásicos. Tu progreso se guarda en este navegador.</p>
+      <div id="loading">Cargando motor 3D…</div>
+      <p class="credits">Rueda del ratón: zoom · A / D o botón central: girar la cámara · Necesita internet para cargar el motor 3D.<br>Proyecto original inspirado en los ARPG/MMORPG clásicos. Tu progreso se guarda en este navegador.</p>
     </div>
   </div>
 
@@ -87,5 +89,7 @@
   <script src="js/engine.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/game.js"></script>
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+  <script type="module" src="js/render3d.js"></script>
 </body>
 </html>

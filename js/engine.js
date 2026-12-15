@@ -202,7 +202,18 @@ function genMap(id) {
     const f = def.fountain;
     for (let y = f.y - 1; y <= f.y + 1; y++) for (let x = f.x - 1; x <= f.x + 1; x++) t[y * n + x] = 3;
   }
-  return { id, def, n, tiles: t, theme: THEMES[def.theme] };
+  // casas de la ciudad (bloquean el paso)
+  const houses = [];
+  if (def.theme === 'city') {
+    for (const [hx, hy, r] of [[8, 8, 0.785], [31, 9, -0.785], [8, 31, 2.356], [31, 31, -2.356], [7, 20, 1.571], [27, 13, 0]]) {
+      let ok = true;
+      for (let y = hy - 2; y <= hy + 1 && ok; y++) for (let x = hx - 2; x <= hx + 1; x++) if (t[y * n + x] === 2) ok = false;
+      if (!ok) continue;
+      for (let y = hy - 2; y <= hy + 1; y++) for (let x = hx - 2; x <= hx + 1; x++) t[y * n + x] = 6;
+      houses.push({ x: hx - 0.5, y: hy - 0.5, r });
+    }
+  }
+  return { id, def, n, tiles: t, theme: THEMES[def.theme], houses };
 }
 
 function diamond(g, cx, cy, col) {
