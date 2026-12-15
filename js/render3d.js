@@ -568,7 +568,20 @@ const MODELS = {};
 async function loadModels() {
   const urls = window.__MODELS || { soldier: 'assets/Soldier.glb', michelle: 'assets/Michelle.glb' };
   const L = new GLTFLoader();
-  const [s, m] = await Promise.all([L.loadAsync(urls.soldier), L.loadAsync(urls.michelle)]);
+  // data: URLs se decodifican a mano (sin fetch) para que funcione dentro de iframes con CSP estricta
+  const get = u => {
+    if (!u.startsWith('data:')) return L.loadAsync(u);
+    const bin = atob(u.slice(u.indexOf(',') + 1)), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    return L.parseAsync(buf.buffer, '');
+  };
+  let s, m;
+  try { [s, m] = await Promise.all([get(urls.soldier), get(urls.michelle)]); }
+  catch (e) {
+    console.warn('modelos: reintento sin ImageBitmap', e);
+    const cib = window.createImageBitmap; window.createImageBitmap = undefined;
+    try { [s, m] = await Promise.all([get(urls.soldier), get(urls.michelle)]); } finally { window.createImageBitmap = cib; }
+  }
   const clips = {}; for (const c of s.animations) clips[c.name.toLowerCase()] = c;
   const strip = c => { const k = c.clone(); k.tracks = k.tracks.filter(t => !t.name.endsWith('.position')); return k; };
   MODELS.soldier = prepModel(s.scene, clips);
