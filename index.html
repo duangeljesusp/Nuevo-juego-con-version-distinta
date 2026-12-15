@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alas de Eternia</title>
+  <meta name="description" content="RPG de acción isométrico en el navegador, inspirado en los MMORPG clásicos.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ===== Menú principal ===== -->
+  <div id="menu">
+    <div class="menu-box">
+      <h1>Alas de <span>Eternia</span></h1>
+      <p class="sub">Caza monstruos · consigue gemas · forja tus alas</p>
+      <div id="continue" class="hidden"><button id="continue-btn" class="big"></button><div class="or">o crea un personaje nuevo</div></div>
+      <div id="class-cards"></div>
+      <div class="create">
+        <input id="name-input" maxlength="14" placeholder="Nombre del personaje" autocomplete="off">
+        <button id="create-btn" class="big">Entrar a Eternia</button>
+      </div>
+      <div id="name-err"></div>
+      <p class="credits">Proyecto original inspirado en los ARPG/MMORPG clásicos. Tu progreso se guarda en este navegador.</p>
+    </div>
+  </div>
+
+  <!-- ===== HUD ===== -->
+  <div id="hud" class="hidden">
+    <div id="mapname"></div>
+    <div id="log"></div>
+    <div id="bar">
+      <div class="orb hp" data-hud="hp" title="Vida (Q para poción)"><div id="hp-fill" class="fill"></div><span id="hp-txt"></span></div>
+      <div class="center">
+        <div class="slots">
+          <div class="hbtn" data-hud="hp" title="Poción Roja (Q)"><span class="pot-ico" style="--c:#e53935"></span><b id="pot-hp-n">0</b><kbd>Q</kbd></div>
+          <div class="hbtn" data-hud="mp" title="Poción Azul (W)"><span class="pot-ico" style="--c:#1e88e5"></span><b id="pot-mp-n">0</b><kbd>W</kbd></div>
+          <div class="hbtn skill" id="skill-btn" data-hud="skill" title="Habilidad (clic derecho o 1)">✸<div id="skill-cd"></div><kbd>1</kbd></div>
+          <div class="hbtn" id="btn-char" data-hud="char" title="Personaje (C)">👤<kbd>C</kbd></div>
+          <div class="hbtn" data-hud="inv" title="Inventario (I)">🎒<kbd>I</kbd></div>
+          <div class="hbtn" data-hud="guide" title="Guía (H)">❔<kbd>H</kbd></div>
+        </div>
+        <div class="exp"><div id="exp-fill"></div><span id="exp-txt"></span></div>
+      </div>
+      <div class="orb mp" data-hud="mp" title="Maná (W para poción)"><div id="mp-fill" class="fill"></div><span id="mp-txt"></span></div>
+    </div>
+  </div>
+
+  <!-- ===== Paneles ===== -->
+  <div id="panel-char" class="panel hidden" style="left:20px;top:70px">
+    <div class="ph-title">Personaje<button data-close="char">✕</button></div>
+    <div id="char-body"></div>
+  </div>
+
+  <div id="panel-inv" class="panel hidden" style="right:20px;top:70px">
+    <div class="ph-title">Inventario<button data-close="inv">✕</button></div>
+    <div id="equip"></div>
+    <div id="inv-grid"></div>
+    <div class="inv-foot"><span id="inv-zen"></span></div>
+    <div id="inv-hint"></div>
+  </div>
+
+  <div id="panel-shop" class="panel hidden" style="left:20px;top:70px">
+    <div class="ph-title">Tienda de Lira<button data-close="shop">✕</button></div>
+    <div id="shop-list"></div>
+    <button id="sell-toggle">Vender: desactivado</button>
+  </div>
+
+  <div id="panel-forge" class="panel hidden" style="left:20px;top:70px">
+    <div class="ph-title">Forja del Caos · Morgo<button data-close="forge">✕</button></div>
+    <div class="forge-top"><div id="forge-slot"></div><div id="forge-name"></div></div>
+    <div id="forge-gems"></div>
+    <div id="forge-recipes"></div>
+  </div>
+
+  <div id="panel-guide" class="panel hidden" style="left:50%;top:60px;transform:translateX(-50%)">
+    <div class="ph-title">Elina la Guía<button data-close="guide">✕</button></div>
+    <div id="guide-body"></div>
+  </div>
+
+  <div id="death" class="hidden"><div><h2>Has caído</h2><p id="death-info"></p></div></div>
+  <div id="tooltip" class="hidden"></div>
+  <div id="gemcursor" class="hidden"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
