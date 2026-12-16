@@ -10,15 +10,25 @@
 ## Archivos
 - `js/data.js`: balance (clases, items, gemas, monstruos, mapas).
 - `js/engine.js`: utilidades, sonido, generación de items y mapas.
-- `js/render3d.js`: todo el render 3D (mundo, luces, agua/lava, flora, monstruos procedurales, personajes humanos con `assets/Soldier.glb` y `assets/Michelle.glb` animados).
+- `js/render3d.js`: render 3D (luces, postprocesado, agua/lava, monstruos, personajes humanos animados `assets/HeroMale.glb`/`Michelle.glb` con clips retargeteados de `Soldier.glb`, ropa medieval teñida con `clothMat`/`applyMichelleClothes`/`attachGarments3D`, armas con `attachWeapon` + `aimWeapon`, habitantes y guardias de la ciudad `spawnTownsfolk`).
+- `js/world3d.js`: mundo realista: materiales PBR `pbr()`, terreno con mezcla de 4 texturas (`terrainMaterial`, atributo `splat`), árboles con hojas y viento (`buildTrees`), césped (`buildGrass`), props CC0 instanciados (`instProp`), ciudad procedural (`buildCity3D`: casas, muralla, fuente, mercado, faroles). `Batch` funde geometría por material.
+- `js/assets3d.js`: carga texturas (`assets/tex/*_col|_nor.jpg`), props (`assets/props/*.glb`) y cielo HDR (`assets/env/sky.hdr`). Si existe `window.__ASSETS` los decodifica de base64 sin fetch.
+- `js/engine.js` → `layoutCity()`: trazado de Vaelor (muralla, calles, plaza, casas con orientación, puestos, faroles, árboles) en `map.city`.
 - `js/game.js`: bucle, combate, IA, entrada y capa 2D de etiquetas (usa `R3.project/unproject`).
 - `js/ui.js`: paneles y menú.
-- `tools/bundle.py`: genera un único HTML offline (esbuild + modelos en base64).
+- `js/roster.js`: hasta 5 personajes guardados (tests en `tests/roster.test.mjs`).
+- `tools/bundle.py`: genera un único HTML offline (esbuild + TODO `assets/` en base64 en `window.__ASSETS`).
 
 ## Convenciones
 - Idioma del juego y comentarios: español.
-- Los .glb embebidos se decodifican con atob + `GLTFLoader.parseAsync` (no usar fetch: debe funcionar en iframes con CSP estricta).
+- Los recursos embebidos se decodifican con atob + `GLTFLoader.parseAsync` / Blob + `createImageBitmap` / `RGBELoader.parse` (no usar fetch: debe funcionar en iframes con CSP estricta). Para añadir un asset: ponlo en `assets/` y regístralo en `TEX_NAMES`/`PROP_NAMES` de `assets3d.js`.
+- Todo asset nuevo debe ser CC0 (Poly Haven, Kenney, Quaternius...) y anotarse en Créditos del README. Bundle offline < ~25 MB.
+- Si las texturas no cargan, el mundo cae a los materiales procedurales antiguos (`buildCity`, árboles cónicos).
+- `window.__HQ=1` fuerza calidad alta en GPU por software (pruebas); SwiftShader puede cerrarse con sombras + muchas instancias.
 - Mantener la lógica en game.js y el dibujo en render3d.js.
 
 ## Roadmap
 Evento de oleadas, más habilidades, resets, mascotas, modelos/armaduras propios (CC0), multijugador.
+
+## Historial
+- v0.4 (ultra realismo): ciudad amurallada nueva, terreno y edificios PBR (Poly Haven), árboles con hojas, ropa medieval en vez de licra, habitantes y guardias, armas detalladas, HDRI, MSAA y gradación de color. Se corrigió que el HTML offline no cargara HeroMale (los humanos salían como muñecos procedurales).

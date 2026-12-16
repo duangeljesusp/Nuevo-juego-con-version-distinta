@@ -142,7 +142,7 @@ const MONSTERS = {
 const MAPS = {
   ciudad: {
     name: 'Vaelor', theme: 'city', size: 40, safe: true,
-    spawn: { x: 20, y: 20 },
+    spawn: { x: 20, y: 24 },
     monsters: [],
     portals: [
       { x: 20, y: 4,  to: 'bosque',   req: 1 },
@@ -154,7 +154,7 @@ const MAPS = {
       { id: 'alquimista', name: 'Morgo el Alquimista', x: 14, y: 20, color: '#ab47bc', panel: 'forge' },
       { id: 'guia',       name: 'Elina la Guía',       x: 14, y: 24, color: '#4fc3f7', panel: 'guide' }
     ],
-    fountain: { x: 25, y: 25 }
+    fountain: { x: 20, y: 20 }
   },
   bosque: {
     name: 'Bosque de Lunaverde', theme: 'forest', size: 64,

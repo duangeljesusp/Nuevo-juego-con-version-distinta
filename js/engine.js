@@ -173,6 +173,97 @@ function itemTooltip(it, price) {
 //  Generación y dibujo de mapas
 //  tiles: 0/1 suelo, 2 camino, 3 agua/lava, 4 árbol, 5 roca (3-5 bloquean)
 // ------------------------------------------------------------
+// ------------------------------------------------------------
+//  Trazado de la ciudad (Vaelor). tiles: 2 calle/plaza, 3 fuente, 4 árbol, 6 edificio/muralla/puesto
+//  Casas: {x, y (centro en tiles), w, d (tamaño local), face: 0 S, 1 E, 2 N, 3 O (lado de la puerta), seed}
+// ------------------------------------------------------------
+function layoutCity(def, n, t, rnd, houses) {
+  const cx = 20, cy = 20, PR = 8.6, set = (x, y, v) => { if (x >= 0 && y >= 0 && x < n && y < n) t[y * n + x] = v; };
+  const get = (x, y) => (x >= 0 && y >= 0 && x < n && y < n) ? t[y * n + x] : 4;
+  // muralla perimetral con 3 puertas (N, E, S) frente a los portales
+  const lo = 2, hi = n - 3, wall = [];
+  for (let i = lo; i <= hi; i++) for (const [x, y] of [[i, lo], [i, hi], [lo, i], [hi, i]]) {
+    const gate = (Math.abs(x - cx) <= 1 && (y === lo || y === hi)) || (Math.abs(y - cy) <= 1 && x === hi);
+    set(x, y, gate ? 2 : 6);
+  }
+  // plaza circular y calles rectas de 3 tiles hacia las puertas (y un callejón al oeste)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (Math.hypot(x + 0.5 - cx - 0.5, y + 0.5 - cy - 0.5) <= PR) set(x, y, 2);
+  for (let k = lo; k <= hi; k++) for (let d = -1; d <= 1; d++) {
+    set(cx + d, k, 2); set(k, cy + d, k === lo ? 6 : 2);
+  }
+  // fuente central (3x3 de agua)
+  const f = def.fountain;
+  for (let y = f.y - 1; y <= f.y + 1; y++) for (let x = f.x - 1; x <= f.x + 1; x++) set(x, y, 3);
+  // casas: candidatos por cuadrante; se aceptan si no pisan calle, plaza, muralla ni otra casa
+  const cand = [
+    [25, 7, 5, 4], [31, 6, 4, 3], [34, 11, 3, 5], [29, 12, 4, 4], [25, 13, 3, 3],
+    [14, 7, 5, 4], [8, 6, 4, 3], [5, 11, 3, 5], [10, 12, 4, 4], [15, 13, 3, 3],
+    [25, 33, 5, 4], [31, 34, 4, 3], [34, 29, 3, 5], [29, 28, 4, 4], [25, 27, 3, 3],
+    [14, 33, 5, 4], [8, 34, 4, 3], [5, 29, 3, 5], [10, 28, 4, 4]
+  ];
+  const free = (x0, y0, x1, y1) => {
+    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+      const v = get(x, y), inner = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      if (inner && v !== 0 && v !== 1) return false;
+      if (!inner && v === 6 && !(x <= lo || y <= lo || x >= hi || y >= hi)) return false; // separación entre casas
+    }
+    for (const np of def.npcs || []) if (np.x >= x0 - 2 && np.x <= x1 + 2 && np.y >= y0 - 2 && np.y <= y1 + 2) return false;
+    return true;
+  };
+  for (const [hx, hy, w, d] of cand) {
+    // se prueba cada orientación; la puerta mira al lado con más calle/plaza delante (desempate: hacia la fuente)
+    let best = null;
+    for (let face = 0; face < 4; face++) {
+      const ww = face % 2 ? d : w, dd = face % 2 ? w : d;
+      const x0 = Math.round(hx - ww / 2), y0 = Math.round(hy - dd / 2), x1 = x0 + ww - 1, y1 = y0 + dd - 1;
+      if (!free(x0, y0, x1, y1)) continue;
+      let sc = 0;
+      for (let k = 1; k <= 3; k++) {
+        const pts = face === 0 ? [[x0, y1 + k], [x1, y1 + k]] : face === 2 ? [[x0, y0 - k], [x1, y0 - k]] : face === 1 ? [[x1 + k, y0], [x1 + k, y1]] : [[x0 - k, y0], [x0 - k, y1]];
+        const [ax, ay] = pts[0], [bx, by] = pts[1];
+        for (let yy = Math.min(ay, by); yy <= Math.max(ay, by); yy++) for (let xx = Math.min(ax, bx); xx <= Math.max(ax, bx); xx++) {
+          const v = get(xx, yy); sc += v === 2 ? 3 / k : v < 2 ? 1 / k : -2;
+        }
+      }
+      const fx = [0, 1, 0, -1][face], fy = [1, 0, -1, 0][face];
+      sc += ((cx - hx) * fx + (cy - hy) * fy) / (Math.hypot(cx - hx, cy - hy) || 1) * 2;
+      if (!best || sc > best.sc) best = { sc, face, x0, y0, x1, y1 };
+    }
+    if (!best) continue;
+    const { face, x0, y0, x1, y1 } = best;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, 6);
+    houses.push({ x: (x0 + x1 + 1) / 2, y: (y0 + y1 + 1) / 2, w, d, face, r: [0, Math.PI / 2, Math.PI, -Math.PI / 2][face], seed: houses.length * 7 + 3 });
+  }
+  // mercado: puestos con toldo detrás de los NPC (al oeste de la plaza)
+  const stalls = [];
+  for (const sy of [14, 18, 22, 26]) {
+    const sx = 10;
+    if (get(sx, sy) > 1 || get(sx + 1, sy) > 1) continue;
+    set(sx, sy, 6); set(sx + 1, sy, 6);
+    stalls.push({ x: sx + 1, y: sy + 0.5, r: Math.PI / 2, seed: sy });
+  }
+  // faroles a lo largo de las calles y alrededor de la plaza (decorativos, no bloquean)
+  const lamps = [];
+  for (let a = 0; a < 8; a++) {
+    const ang = a / 8 * Math.PI * 2 + Math.PI / 8, x = cx + 0.5 + Math.cos(ang) * (PR + 0.2), y = cy + 0.5 + Math.sin(ang) * (PR + 0.2);
+    lamps.push({ x, y });
+  }
+  for (const k of [5, 9.5]) {
+    lamps.push({ x: cx - 1.1, y: k }, { x: cx + 2.1, y: n - k }, { x: n - k, y: cy - 1.1 }, { x: k, y: cy + 2.1 });
+  }
+  // jardines con árboles en los huecos libres alejados de las calles
+  const trees = [];
+  for (let k = 0; k < 400 && trees.length < 22; k++) {
+    const x = 3 + Math.floor(rnd() * (n - 6)), y = 3 + Math.floor(rnd() * (n - 6));
+    if (Math.hypot(x - cx, y - cy) < PR + 2.5) continue;
+    let ok = true;
+    for (let yy = y - 1; yy <= y + 1 && ok; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (get(xx, yy) > 1) ok = false;
+    if (!ok) continue;
+    set(x, y, 4); trees.push({ x, y });
+  }
+  return { houses, stalls, lamps, trees, wall: { lo, hi }, plaza: { x: cx + 0.5, y: cy + 0.5, r: PR } };
+}
+
 function genMap(id) {
   const def = MAPS[id], n = def.size, rnd = mulberry32(hashStr(id));
   const g = 7, gs = Math.ceil(n / g) + 3, grid = [];
@@ -189,8 +280,7 @@ function genMap(id) {
     let tt;
     if (x < 2 || y < 2 || x >= n - 2 || y >= n - 2) tt = 4;
     else if (def.theme === 'city') {
-      const dc = Math.hypot(x - 20, y - 20), r = rnd();
-      tt = (dc > 13 && r < 0.12) ? 4 : (r < 0.5 ? 0 : 1);
+      tt = rnd() < 0.5 ? 0 : 1;
     } else {
       const nv = noise(x, y), r = rnd();
       if (nv < 0.2) tt = 3; else if (nv > 0.8) tt = 4;
@@ -213,30 +303,23 @@ function genMap(id) {
   };
   const sp = def.spawn;
   clear(sp.x, sp.y, 4);
-  for (const p of def.portals) { path(sp.x, sp.y, p.x, p.y); clear(p.x, p.y, 2); t[p.y * n + p.x] = 2; }
+  for (const p of def.portals) { if (def.theme !== 'city') path(sp.x, sp.y, p.x, p.y); clear(p.x, p.y, 2); t[p.y * n + p.x] = 2; }
   // caminos extra para que el mapa no quede encerrado
   if (def.theme !== 'city') {
     const c = Math.floor(n / 2);
     path(sp.x, sp.y, c, c);
     path(c, 6, c, n - 6); path(6, c, n - 6, c);
   }
-  if (def.npcs) for (const np of def.npcs) { clear(np.x, np.y, 2); path(sp.x, sp.y, np.x + 1, np.y); }
+  if (def.npcs) for (const np of def.npcs) { clear(np.x, np.y, 2); if (def.theme !== 'city') path(sp.x, sp.y, np.x + 1, np.y); }
   if (def.fountain) {
     const f = def.fountain;
     for (let y = f.y - 1; y <= f.y + 1; y++) for (let x = f.x - 1; x <= f.x + 1; x++) t[y * n + x] = 3;
   }
-  // casas de la ciudad (bloquean el paso)
+  // ciudad amurallada: plaza, calles empedradas, casas variadas, mercado, faroles y jardines
   const houses = [];
-  if (def.theme === 'city') {
-    for (const [hx, hy, r] of [[8, 8, 0.785], [31, 9, -0.785], [8, 31, 2.356], [31, 31, -2.356], [7, 20, 1.571], [27, 13, 0]]) {
-      let ok = true;
-      for (let y = hy - 2; y <= hy + 1 && ok; y++) for (let x = hx - 2; x <= hx + 1; x++) if (t[y * n + x] === 2) ok = false;
-      if (!ok) continue;
-      for (let y = hy - 2; y <= hy + 1; y++) for (let x = hx - 2; x <= hx + 1; x++) t[y * n + x] = 6;
-      houses.push({ x: hx - 0.5, y: hy - 0.5, r });
-    }
-  }
-  return { id, def, n, tiles: t, theme: THEMES[def.theme], houses };
+  let city = null;
+  if (def.theme === 'city') city = layoutCity(def, n, t, rnd, houses);
+  return { id, def, n, tiles: t, theme: THEMES[def.theme], houses, city };
 }
 
 function diamond(g, cx, cy, col) {

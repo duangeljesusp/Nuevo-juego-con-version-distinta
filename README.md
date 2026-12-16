@@ -56,11 +56,28 @@ js/data.js      balance: clases, items, gemas, monstruos, mapas (edita aquí)
 js/engine.js    utilidades, sonido, items y generación de mapas
 js/ui.js        paneles: personaje, inventario, tienda, forja, guía, menú
 js/game.js      bucle del juego, combate, IA, dibujo del mundo
+js/render3d.js  motor 3D (Three.js)
+js/world3d.js   ciudad, árboles, césped, terreno PBR
+js/assets3d.js  carga de texturas/modelos/HDR (sin fetch en modo offline)
+assets/         modelos .glb, texturas (tex/), props (props/), cielo (env/)
 ```
 
 ## ⚖️ Aviso
 
 Proyecto original. Las mecánicas están inspiradas en el género ARPG/MMORPG clásico; los nombres, mapas, personajes y arte son propios.
 
-## Modelos 3D
-Los personajes usan los modelos de ejemplo de three.js (Soldier.glb y Michelle.glb, creados con Adobe Mixamo) en assets/. Para publicar el juego comercialmente, revisa los términos de Mixamo o cámbialos por modelos propios o CC0.
+## ✨ v0.4 · Ultra realismo
+- **Ciudad de Vaelor rehecha:** muralla con almenas, torres con chapitel y 3 puertas con guardias; plaza circular empedrada con bordillo; fuente monumental con chorros y estatua ecuestre; 13 casas con entramado de madera, segunda planta volada, tejados de teja o pizarra, chimeneas, ventanas con postigos y jardineras; mercado con toldos de rayas y fruta; faroles, bancos, barriles, cajas, cubos y arbustos.
+- **Terreno PBR** con mezcla de 4 texturas reales (césped, hojarasca, empedrado/tierra, roca) y bordes irregulares.
+- **Árboles realistas** (frondosos y pinos) con corteza PBR, copas de hojas con viento y sombras recortadas; césped animado, helechos, arbustos y rocas con musgo.
+- **Humanos sin "licra":** HeroMale y Michelle con ropa medieval teñida (jubón, calzas, botas de cuero, vestidos, delantal, capa de lana, cinturón y bolsa) que conserva los pliegues originales; 8 habitantes que pasean o conversan y 6 guardias con armadura, espada y escudo.
+- **Armas nuevas:** espada con hoja biselada, acanaladura, guarda curva y empuñadura de cuero; báculo de madera nudosa con cristal tallado y garras; arco recurvo laminado. Agarre orientado respecto al cuerpo.
+- **Iluminación:** cielo HDRI para reflejos, sombras suaves 3K, ACES, niebla, MSAA, bloom suave y gradación de color con viñeta.
+- El HTML offline incrusta todos los recursos en base64 y los carga sin `fetch` (válido con CSP `connect-src 'none'`).
+
+## 🎨 Créditos y licencias
+- **Texturas** (CC0, [Poly Haven](https://polyhaven.com)): leafy_grass, forest_leaves_02, stony_dirt_path, cobblestone_pavement, white_rough_plaster, dark_wooden_planks, clay_roof_tiles_02, roof_slates_02, medieval_blocks_02, wood_planks, bark_brown_02, rough_linen, brown_leather, rocky_terrain_02, snow_02, rock_boulder_dry. Reducidas a 256-1024 px (`assets/tex/`).
+- **Cielo HDRI** (CC0, Poly Haven): kloofendal_48d_partly_cloudy_puresky (1k, reducido a 1024×512, `assets/env/sky.hdr`).
+- **Modelos** (CC0, Poly Haven, optimizados con gltf-transform, `assets/props/`): wine_barrel_01, wooden_crate_02, wooden_lantern_01, wooden_bucket_01, kite_shield, antique_estoc, ornate_war_hammer, horse_statue_01, fern_02, shrub_03, rock_moss_set_01, stone_fire_pit, painted_wooden_bench.
+- **Personajes:** Soldier.glb y Michelle.glb son modelos de ejemplo de three.js (creados con Adobe Mixamo); HeroMale.glb es un avatar de Ready Player Me aportado por el autor. Antes de publicar comercialmente revisa los términos de Mixamo y Ready Player Me, o cámbialos por modelos propios o CC0.
+- Árboles, césped, casas, muralla, fuente, armas y ropa: procedurales, código propio.
