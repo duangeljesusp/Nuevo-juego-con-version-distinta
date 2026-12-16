@@ -55,6 +55,46 @@ const WEAPON_DMG = [[3, 7], [8, 14], [16, 26], [28, 42], [44, 64]];
 const WEAPON_ICON = { espada: '🗡️', baculo: '🪄', arco: '🏹' };
 
 const ARMOR_SETS = ['Cuero', 'Bronce', 'Escamas', 'Placas', 'Dragón'];
+const CLASS_ARMOR_SETS = {
+  caballero: [
+    { name: 'Cuero Curtido',    primary: 0x7a5234, trim: 0x9a8b7a, accent: 0x5c361e, r: 0.78, m: 0.15 },
+    { name: 'Bronce Real',      primary: 0xc67f3b, trim: 0xf0c46c, accent: 0x8e2424, r: 0.34, m: 0.85 },
+    { name: 'Escamas de Acero', primary: 0x367856, trim: 0xc9d8d0, accent: 0x1d4d36, r: 0.30, m: 0.82 },
+    { name: 'Placas del Alba',  primary: 0xd8e2ec, trim: 0xffca4b, accent: 0xfff5d6, r: 0.18, m: 0.96, glow: 0xffd56b },
+    { name: 'Dragón Carmesí',   primary: 0x8f161b, trim: 0x241d26, accent: 0xff6a22, r: 0.24, m: 0.92, glow: 0xff5a1f }
+  ],
+  hechicero: [
+    { name: 'Aprendiz',         primary: 0x3a306e, trim: 0xd9a441, accent: 0x261f4d, r: 0.86, m: 0.08 },
+    { name: 'Tejido Lunar',     primary: 0x1e468a, trim: 0xa8dcff, accent: 0x132b59, r: 0.65, m: 0.25, glow: 0x6ecbff },
+    { name: 'Místico Esmeralda',primary: 0x1f6854, trim: 0xf0c954, accent: 0x5ef2a8, r: 0.52, m: 0.38, glow: 0x3ee89b },
+    { name: 'Archimago Astral', primary: 0x572994, trim: 0xffd36b, accent: 0xb388ff, r: 0.36, m: 0.58, glow: 0xb388ff },
+    { name: 'Fénix del Vacío',  primary: 0x261436, trim: 0xffaa2b, accent: 0xff3c8e, r: 0.26, m: 0.72, glow: 0xff3c8e }
+  ],
+  arquera: [
+    { name: 'Exploradora',      primary: 0x6e4d32, trim: 0x4f7a3e, accent: 0xc99c4a, r: 0.82, m: 0.08 },
+    { name: 'Hoja Verde',       primary: 0x2e7340, trim: 0xd9b95b, accent: 0x1d4a29, r: 0.68, m: 0.20 },
+    { name: 'Guardiana Élfica', primary: 0x4aa68a, trim: 0xe8edf2, accent: 0x7ff0c8, r: 0.32, m: 0.72, glow: 0x6ef0c2 },
+    { name: 'Brisa Celeste',    primary: 0x3682c4, trim: 0xedf6ff, accent: 0x7de2ff, r: 0.24, m: 0.80, glow: 0x7de2ff },
+    { name: 'Cazadora Solar',   primary: 0xb8292f, trim: 0xffd04a, accent: 0xff9830, r: 0.22, m: 0.88, glow: 0xffb733 }
+  ]
+};
+const CLASS_SLOTS = {
+  caballero: {
+    helm:  { name: 'Yelmo',    icon: '⛑️' },
+    armor: { name: 'Armadura', icon: '🛡️' },
+    boots: { name: 'Grebas',   icon: '🥾' }
+  },
+  hechicero: {
+    helm:  { name: 'Sombrero', icon: '🧙' },
+    armor: { name: 'Túnica',   icon: '👘' },
+    boots: { name: 'Botas',    icon: '👢' }
+  },
+  arquera: {
+    helm:  { name: 'Sombrero', icon: '🪶' },
+    armor: { name: 'Cota',     icon: '🦺' },
+    boots: { name: 'Botas',    icon: '👢' }
+  }
+};
 const ARMOR_DEF = [2, 5, 10, 17, 26];
 const TIER_COLOR = ['#8d6e63', '#b87333', '#43a047', '#b0bec5', '#c62828'];
 const SLOTS = {
@@ -81,7 +121,7 @@ const GEMS = {
 
 const POTIONS = {
   hp: { name: 'Poción Roja', color: '#e53935', price: 40, desc: 'Recupera 35% de la vida. Tecla Q.' },
-  mp: { name: 'Poción Azul', color: '#1e88e5', price: 30, desc: 'Recupera 40% del maná. Tecla W.' }
+  mp: { name: 'Poción Azul', color: '#1e88e5', price: 30, desc: 'Recupera 40% del maná. Tecla E.' }
 };
 
 // ----- Monstruos -----

@@ -100,7 +100,8 @@ const UI = {
       agi: 'Velocidad de ataque, defensa' + (p.cls === 'arquera' ? ', daño' : ''),
       vit: 'Vida máxima', ene: p.cls === 'hechicero' ? 'Daño mágico, maná' : 'Maná'
     };
-    let h = `<div class="ch-head"><b>${p.name}</b><span>${c.icon} ${c.name} · Nivel ${p.level}</span></div>`;
+    const sexTxt = p.sex === 'f' ? '♀ Mujer' : '♂ Hombre';
+    let h = `<div class="ch-head"><b>${this.esc(p.name)}</b><span>${c.icon} ${c.name} · ${sexTxt} · Nivel ${p.level}</span></div>`;
     h += `<div class="ch-points ${p.points ? 'on' : ''}">Puntos libres: <b>${p.points}</b> <small>(Shift+clic = 10)</small></div>`;
     for (const k of ['str', 'agi', 'vit', 'ene']) {
       h += `<div class="stat"><span class="sn">${names[k]}</span><b>${p.stats[k]}</b>` +
@@ -124,7 +125,8 @@ const UI = {
   renderInv() {
     const p = G.p, eqEl = $('#equip'), grid = $('#inv-grid');
     eqEl.innerHTML = '';
-    const labels = { weapon: 'Arma', helm: 'Yelmo', armor: 'Armadura', boots: 'Botas', wings: 'Alas' };
+    const cs = CLASS_SLOTS[p.cls] || SLOTS;
+    const labels = { weapon: 'Arma', helm: cs.helm.name, armor: cs.armor.name, boots: cs.boots.name, wings: 'Alas' };
     for (const k of ['weapon', 'helm', 'armor', 'boots', 'wings']) {
       const wrap = document.createElement('div'); wrap.className = 'eqslot';
       const el = this.slotEl(p.eq[k], 'eq'); el.dataset.eq = k;
@@ -161,24 +163,39 @@ const UI = {
 
   // ---------- tienda ----------
   shopList() {
-    const p = G.p, wt = CLASSES[p.cls].weapon;
-    return [
+    const p = G.p, cls = p.cls, wt = CLASSES[cls].weapon;
+    const out = [
       { item: makePotion('hp', 1), price: 40 }, { item: makePotion('hp', 10), price: 380 },
       { item: makePotion('mp', 1), price: 30 }, { item: makePotion('mp', 10), price: 280 },
-      { item: makeEquip('weapon', 0, { wtype: wt }), price: 120 }, { item: makeEquip('weapon', 1, { wtype: wt }), price: 2600 },
-      { item: makeEquip('helm', 0), price: 90 }, { item: makeEquip('armor', 0), price: 140 }, { item: makeEquip('boots', 0), price: 80 },
-      { item: makeEquip('helm', 1), price: 1800 }, { item: makeEquip('armor', 1), price: 2600 }, { item: makeEquip('boots', 1), price: 1500 }
+      { item: makeEquip('weapon', 0, { wtype: wt }), price: 120 }, { item: makeEquip('weapon', 1, { wtype: wt }), price: 2600 }
     ];
+    const armorPrices = [
+      [90, 140, 80],
+      [1800, 2600, 1500],
+      [8500, 12000, 7500],
+      [26000, 36000, 22000],
+      [70000, 95000, 60000]
+    ];
+    for (let t = 0; t < 5; t++) {
+      const [ph, pa, pb] = armorPrices[t];
+      out.push(
+        { item: makeEquip('helm', t, { cls }), price: ph },
+        { item: makeEquip('armor', t, { cls }), price: pa },
+        { item: makeEquip('boots', t, { cls }), price: pb }
+      );
+    }
+    return out;
   },
   renderShop() {
-    if (!this._shop) this._shop = this.shopList();
+    if (!this._shop || this._shopCls !== G.p.cls) { this._shop = this.shopList(); this._shopCls = G.p.cls; }
     const list = $('#shop-list'); list.innerHTML = '';
     this._shop.forEach((e, i) => {
       const row = document.createElement('div'); row.className = 'shop-row';
       const sl = this.slotEl(e.item); sl._price = `Precio: ${e.price.toLocaleString('es')} zen`;
       row.appendChild(sl);
+      const req = itemReq(e.item);
       const info = document.createElement('div'); info.className = 'shop-info';
-      info.innerHTML = `<span style="color:${itemColor(e.item)}">${itemName(e.item)}</span><small>${e.price.toLocaleString('es')} zen</small>`;
+      info.innerHTML = `<span style="color:${itemColor(e.item)}">${itemName(e.item)}</span><small>${e.price.toLocaleString('es')} zen${req > 1 ? ` · Nv. ${req}` : ''}</small>`;
       row.appendChild(info);
       const btn = document.createElement('button'); btn.textContent = 'Comprar'; btn.dataset.buy = i;
       if (G.p.zen < e.price) btn.disabled = true;
@@ -238,10 +255,10 @@ const UI = {
       ${tips.length ? '<div class="tips">' + tips.map(t => `<div>• ${t}</div>`).join('') + '</div>' : ''}
       <h4>Controles</h4>
       <div class="keys">
-        <div><kbd>Clic izq.</kbd> moverse (mantén para caminar) · atacar · recoger · hablar</div>
+        <div><kbd>WASD</kbd> o <kbd>Clic izq.</kbd> moverse · clic izq. atacar · recoger · hablar</div>
         <div><kbd>Clic der.</kbd> o <kbd>1</kbd> habilidad especial (${CLASSES[p.cls].skill.name})</div>
-        <div><kbd>Q</kbd> poción roja · <kbd>W</kbd> poción azul · <kbd>Espacio</kbd> recoger lo más cercano</div>
-        <div><kbd>C</kbd> personaje · <kbd>I</kbd> inventario · <kbd>H</kbd> esta guía · <kbd>M</kbd> sonido · <kbd>Esc</kbd> cerrar</div>
+        <div><kbd>Q</kbd> poción roja · <kbd>E</kbd> poción azul · <kbd>Espacio</kbd> recoger lo más cercano</div>
+        <div><kbd>←</kbd> / <kbd>→</kbd> o botón central: girar cámara · <kbd>C</kbd> personaje · <kbd>I</kbd> inventario · <kbd>H</kbd> guía · <kbd>M</kbd> sonido · <kbd>Esc</kbd> cerrar</div>
       </div>
       <h4>Gemas</h4>
       <div class="keys">${Object.values(GEMS).map(g => `<div><span class="gem-ico" style="--c:${g.color}"></span> <b style="color:${g.color}">${g.name}</b>: ${g.desc}</div>`).join('')}</div>
@@ -250,32 +267,145 @@ const UI = {
       <div>Desde +7 tu arma empieza a brillar. ¡A +11 brilla con todos los colores!</div></div>`;
   },
 
+  esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  },
+
+  renderRoster() {
+    const roster = loadRoster();
+    const chars = roster.chars;
+    const slotsEl = $('#roster-slots');
+    const countEl = $('#roster-count');
+    const divEl = $('#roster-divider');
+    const nameIn = $('#name-input');
+    const createBtn = $('#create-btn');
+    const delBox = $('#delete-confirm');
+    this._pendingDeleteId = null;
+    if (delBox) delBox.classList.add('hidden');
+    if (countEl) countEl.textContent = `${chars.length} / ${MAX_CHARS}`;
+    if (slotsEl) {
+      let html = '';
+      for (let i = 0; i < MAX_CHARS; i++) {
+        const ch = chars[i];
+        if (ch) {
+          const c = CLASSES[ch.cls];
+          const sexTxt = ch.sex === 'f' ? '♀' : '♂';
+          const safeName = this.esc(ch.name);
+          const safeId = this.esc(ch.id);
+          html += `<div class="rslot used" style="--cc:${c.color}">
+            <button type="button" class="rdel" data-del-char="${safeId}" title="Borrar personaje" aria-label="Borrar a ${safeName}">✕</button>
+            <div class="rico">${c.icon}</div>
+            <div class="rname" title="${safeName}">${safeName}</div>
+            <div class="rmeta">${c.name} ${sexTxt}<br>Nivel ${ch.level}</div>
+            <button type="button" class="rplay" data-play-char="${safeId}" aria-label="Jugar con ${safeName}">Jugar</button>
+          </div>`;
+        } else {
+          html += `<button type="button" class="rslot empty" data-empty-slot="${i + 1}" aria-label="Espacio libre ${i + 1}">
+            <span>+</span><small>Espacio libre</small>
+          </button>`;
+        }
+      }
+      slotsEl.innerHTML = html;
+    }
+    const left = MAX_CHARS - chars.length;
+    const full = left <= 0;
+    if (divEl) {
+      divEl.classList.toggle('full', full);
+      divEl.textContent = full
+        ? `Límite de ${MAX_CHARS} personajes alcanzado · borra uno para crear otro`
+        : `Crear personaje nuevo (${left} ${left === 1 ? 'espacio libre' : 'espacios libres'})`;
+    }
+    if (nameIn) nameIn.disabled = full;
+    if (createBtn) {
+      createBtn.disabled = full;
+      createBtn.textContent = full ? `Límite (${MAX_CHARS}/${MAX_CHARS})` : 'Entrar a Eternia';
+    }
+  },
+
   // ---------- menú ----------
   initMenu() {
-    const sv = loadSave();
     let chosen = 'caballero';
+    let chosenSex = 'm';
     const cards = $('#class-cards');
     cards.innerHTML = Object.entries(CLASSES).map(([k, c]) => `
       <div class="ccard ${k === chosen ? 'sel' : ''}" data-cls="${k}" style="--cc:${c.color}">
         <div class="cicon">${c.icon}</div><b>${c.name}</b><p>${c.desc}</p>
         <small>Stat principal: ${c.main}<br>Habilidad: ${c.skill.name}</small></div>`).join('');
+    const sexRow = $('#sex-select');
+    const syncSexUI = () => {
+      if (!sexRow) return;
+      sexRow.querySelectorAll('.sex-btn').forEach(b => b.classList.toggle('sel', b.dataset.sex === chosenSex));
+    };
+    syncSexUI();
+    this.renderRoster();
+
+    const delBox = $('#delete-confirm'), delMsg = $('#delete-msg');
+    const clearDelete = () => { this._pendingDeleteId = null; if (delBox) delBox.classList.add('hidden'); };
+
     cards.addEventListener('click', e => {
       const c = e.target.closest('.ccard'); if (!c) return;
-      chosen = c.dataset.cls; cards.querySelectorAll('.ccard').forEach(x => x.classList.toggle('sel', x === c)); Sfx.init(); Sfx.play('click');
+      chosen = c.dataset.cls; cards.querySelectorAll('.ccard').forEach(x => x.classList.toggle('sel', x === c));
+      chosenSex = chosen === 'arquera' ? 'f' : 'm';
+      syncSexUI();
+      $('#name-err').textContent = ''; clearDelete(); Sfx.init(); Sfx.play('click');
     });
-    if (sv) {
-      const c = CLASSES[sv.p.cls];
-      $('#continue').classList.remove('hidden');
-      $('#continue-btn').textContent = `Continuar con ${sv.p.name} (${c.name}, nivel ${sv.p.level})`;
-      $('#continue-btn').onclick = () => { Sfx.init(); uid = Math.max(uid, sv.uid || 1000); startGame(sv.p); };
+    if (sexRow) {
+      sexRow.addEventListener('click', e => {
+        const b = e.target.closest('.sex-btn'); if (!b) return;
+        chosenSex = b.dataset.sex === 'f' ? 'f' : 'm';
+        syncSexUI();
+        clearDelete(); Sfx.init(); Sfx.play('click');
+      });
     }
-    $('#create-btn').onclick = () => {
+    const slotsEl = $('#roster-slots');
+    if (slotsEl) {
+      slotsEl.addEventListener('click', e => {
+        const playBtn = e.target.closest('[data-play-char]');
+        if (playBtn) {
+          Sfx.init(); Sfx.play('click');
+          const roster = loadRoster();
+          const ch = roster.chars.find(x => x.id === playBtn.dataset.playChar);
+          if (ch) { uid = Math.max(uid, roster.uid || 1000); startGame(ch); }
+          return;
+        }
+        const delBtn = e.target.closest('[data-del-char]');
+        if (delBtn) {
+          Sfx.init(); Sfx.play('click');
+          const roster = loadRoster();
+          const ch = roster.chars.find(x => x.id === delBtn.dataset.delChar);
+          if (!ch) return;
+          this._pendingDeleteId = ch.id;
+          delMsg.textContent = `¿Seguro que quieres borrar a "${ch.name}" (${CLASSES[ch.cls].name}, nivel ${ch.level})? Esta acción no se puede deshacer.`;
+          delBox.classList.remove('hidden');
+          return;
+        }
+        if (e.target.closest('[data-empty-slot]')) {
+          Sfx.init(); clearDelete();
+          const inp = $('#name-input'); if (inp && !inp.disabled) inp.focus();
+        }
+      });
+    }
+    $('#delete-yes').onclick = () => {
       Sfx.init();
-      const name = ($('#name-input').value || '').trim().slice(0, 14);
-      if (name.length < 3) { $('#name-err').textContent = 'El nombre debe tener al menos 3 letras.'; return; }
-      if (sv && !confirm('Ya tienes un personaje guardado. ¿Crear uno nuevo y borrar el anterior?')) return;
-      startGame(newPlayer(name, chosen));
+      if (!this._pendingDeleteId) return;
+      deleteSavedChar(this._pendingDeleteId);
+      clearDelete();
+      $('#name-err').textContent = '';
+      this.renderRoster();
+      Sfx.play('click');
     };
+    $('#delete-no').onclick = () => { Sfx.init(); clearDelete(); Sfx.play('click'); };
+
+    $('#create-btn').onclick = () => {
+      Sfx.init(); clearDelete();
+      const roster = loadRoster();
+      const check = canCreateChar(roster, $('#name-input').value);
+      if (!check.ok) { $('#name-err').textContent = check.msg; return; }
+      $('#name-err').textContent = '';
+      uid = Math.max(uid, roster.uid || 1000);
+      startGame(newPlayer(check.name, chosen, chosenSex));
+    };
+    $('#name-input').addEventListener('input', () => { $('#name-err').textContent = ''; clearDelete(); });
     $('#name-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('#create-btn').click(); });
 
     // eventos de la interfaz (delegación)
@@ -298,6 +428,7 @@ const UI = {
       if (hb) {
         const a = hb.dataset.hud;
         if (a === 'hp') usePotion('hp'); else if (a === 'mp') usePotion('mp'); else if (a === 'skill') castSkill();
+        else if (a === 'menu') { Sfx.play('click'); returnToMenu(); }
         else this.toggle(a);
       }
     });

@@ -11,7 +11,7 @@ addEventListener('resize', resize); resize();
 const G = {
   state: 'menu', p: null, map: null, mapImg: null,
   monsters: [], drops: [], proj: [], texts: [], fx: [], labels: [],
-  mouse: { x: 0, y: 0, down: false }, hold: false, cam: { x: 0, y: 0 },
+  mouse: { x: 0, y: 0, down: false }, hold: false, cam: { x: 0, y: 0 }, keys: {},
   selGem: null, forgeSel: null, sellMode: false,
   t: 0, saveT: 0, deadT: 0, portalCd: 0, potCd: 0, hurt: 0, npcTarget: null, portalWarn: -9
 };
@@ -20,15 +20,22 @@ let ST = {}; // estadísticas derivadas del jugador
 // ------------------------------------------------------------
 //  Jugador
 // ------------------------------------------------------------
-function newPlayer(name, cls) {
+function newPlayer(name, cls, sex) {
   const c = CLASSES[cls];
+  const s = (sex === 'm' || sex === 'f') ? sex : (cls === 'arquera' ? 'f' : 'm');
   const p = {
-    name, cls, level: 1, exp: 0, points: 0, stats: { ...c.base }, hp: 1, mp: 1, zen: 300,
+    id: makeCharId(),
+    name, cls, sex: s, level: 1, exp: 0, points: 0, stats: { ...c.base }, hp: 1, mp: 1, zen: 300,
     inv: [], eq: { weapon: null, helm: null, armor: null, boots: null, wings: null }, mapId: 'ciudad', x: 20, y: 20
   };
   p.eq.weapon = makeEquip('weapon', 0, { wtype: c.weapon });
-  p.eq.armor = makeEquip('armor', 0);
-  p.inv.push(makePotion('hp', 10), makePotion('mp', 6));
+  p.eq.armor = makeEquip('armor', 0, { cls });
+  p.inv.push(
+    makePotion('hp', 10),
+    makePotion('mp', 6),
+    makeEquip('helm', 0, { cls }),
+    makeEquip('boots', 0, { cls })
+  );
   return p;
 }
 
@@ -103,9 +110,10 @@ function removeItem(it) {
 
 function equip(it) {
   const p = G.p, slot = it.kind; if (!(slot in p.eq)) return;
+  if (slot === 'weapon' && it.wtype !== CLASSES[p.cls].weapon) { UI.msg(`Solo un ${WEAPON_CLASS[it.wtype]} puede usar esa arma.`, 'warn'); return; }
+  if (SLOTS[slot] && it.cls && it.cls !== p.cls) { UI.msg(`Solo un ${CLASSES[it.cls].name} puede usar ese equipo.`, 'warn'); return; }
   const req = itemReq(it);
   if (p.level < req) { UI.msg(`Necesitas nivel ${req} para usar ${itemName(it)}.`, 'warn'); return; }
-  if (slot === 'weapon' && it.wtype !== CLASSES[p.cls].weapon) { UI.msg(`Solo un ${WEAPON_CLASS[it.wtype]} puede usar esa arma.`, 'warn'); return; }
   p.inv.splice(p.inv.indexOf(it), 1);
   if (p.eq[slot]) p.inv.push(p.eq[slot]);
   p.eq[slot] = it; refresh(); Sfx.play('click');
@@ -374,6 +382,9 @@ function randomEquip(L, boss) {
   if (kind === 'weapon') {
     const types = ['espada', 'baculo', 'arco'];
     o.wtype = Math.random() < 0.55 ? CLASSES[G.p.cls].weapon : types[randi(0, 2)];
+  } else if (SLOTS[kind]) {
+    const classes = Object.keys(CLASSES);
+    o.cls = Math.random() < 0.65 ? G.p.cls : classes[randi(0, classes.length - 1)];
   }
   return makeEquip(kind, tier, o);
 }
@@ -435,9 +446,21 @@ function updatePlayer(dt) {
   p.atkCd -= dt; p.skillCd -= dt; p.anim = Math.max(0, (p.anim || 0) - dt);
   const spd = 4.2 * (p.eq.wings ? 1.2 : 1);
   let moving = false;
-  if (G.hold && G.mouse.down) { const w = s2w(G.mouse.x, G.mouse.y); p.mx = w.x; p.my = w.y; }
+  const kw = (G.keys.w ? 1 : 0) - (G.keys.s ? 1 : 0);
+  const kd = (G.keys.d ? 1 : 0) - (G.keys.a ? 1 : 0);
+  if (G.hold && G.mouse.down && !kw && !kd) { const w = s2w(G.mouse.x, G.mouse.y); p.mx = w.x; p.my = w.y; }
 
-  if (p.target) {
+  if (kw || kd) {
+    p.target = null; p.pick = null; p.mx = null; G.npcTarget = null; G.hold = false;
+    const yaw = window.R3 && R3.yaw ? R3.yaw() : Math.PI / 4;
+    const fx = -Math.sin(yaw), fy = -Math.cos(yaw);
+    const rx = Math.cos(yaw), ry = -Math.sin(yaw);
+    let vx = fx * kw + rx * kd, vy = fy * kw + ry * kd;
+    const vl = Math.hypot(vx, vy) || 1;
+    vx /= vl; vy /= vl;
+    moveToward(p, p.x + vx, p.y + vy, spd, dt);
+    moving = true;
+  } else if (p.target) {
     const m = p.target;
     if (m.dead) p.target = null;
     else {
@@ -629,26 +652,67 @@ function render() {
 }
 
 // ------------------------------------------------------------
-//  Guardado
+//  Guardado (hasta 5 personajes)
 // ------------------------------------------------------------
+function loadRoster() {
+  try { return parseRoster(localStorage.getItem(SAVE_KEY), CLASSES); }
+  catch (e) { return { v: 2, uid: 1000, chars: [] }; }
+}
+function saveRoster(roster) {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(roster)); } catch (e) { }
+}
 function save() {
   const p = G.p; if (!p) return;
-  const data = { v: 1, uid, p: { name: p.name, cls: p.cls, level: p.level, exp: p.exp, points: p.points, stats: p.stats, hp: p.hp, mp: p.mp, zen: p.zen, inv: p.inv, eq: p.eq, mapId: p.mapId } };
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { }
+  if (!p.id) p.id = makeCharId();
+  const roster = loadRoster();
+  const res = upsertCharInRoster(roster, p, uid);
+  if (res.ok) saveRoster(res.roster);
+}
+function deleteSavedChar(id) {
+  const updated = removeCharFromRoster(loadRoster(), id);
+  saveRoster(updated);
+  return updated;
 }
 function loadSave() {
-  try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); if (d && d.p && CLASSES[d.p.cls]) return d; } catch (e) { }
-  return null;
+  const r = loadRoster();
+  return r.chars.length ? { v: 2, uid: r.uid, p: r.chars[0] } : null;
 }
 
 function startGame(p) {
   if (!window.R3) { $('#name-err').textContent = 'Cargando el motor 3D, espera un momento...'; return; }
+  if (!p.id) p.id = makeCharId();
+  // Compatibilidad con partidas anteriores sin sexo ni clase en armaduras
+  if (p.sex !== 'm' && p.sex !== 'f') p.sex = p.cls === 'arquera' ? 'f' : 'm';
+  for (const k of ['helm', 'armor', 'boots']) if (p.eq[k] && !p.eq[k].cls) p.eq[k].cls = p.cls;
+  for (const it of p.inv) if (SLOTS[it.kind] && !it.cls) it.cls = p.cls;
+  G.keys = {}; G.rot = 0; G.mouse.down = false; G.hold = false; G.dragRot = false;
+  G.selGem = null; G.forgeSel = null; G.sellMode = false;
+  UI.closeAll();
+  const log = $('#log'); if (log) log.innerHTML = '';
   G.p = p; refresh(); if (p.hp <= 1) { p.hp = ST.maxHp; p.mp = ST.maxMp; }
   G.state = 'play';
+  $('#death').classList.add('hidden');
   $('#menu').classList.add('hidden'); $('#hud').classList.remove('hidden');
   loadMap(MAPS[p.mapId] ? p.mapId : 'ciudad');
   UI.msg(`Bienvenido a Eternia, ${p.name}. Habla con Elina la Guía si es tu primera vez.`, 'good');
   save();
+}
+
+function returnToMenu() {
+  if (G.state === 'menu') return;
+  save();
+  G.keys = {}; G.rot = 0; G.mouse.down = false; G.hold = false; G.dragRot = false;
+  G.selGem = null; G.forgeSel = null; G.sellMode = false;
+  UI.closeAll();
+  G.state = 'menu';
+  $('#hud').classList.add('hidden');
+  $('#death').classList.add('hidden');
+  $('#tooltip').classList.add('hidden');
+  $('#gemcursor').classList.add('hidden');
+  $('#menu').classList.remove('hidden');
+  $('#name-input').value = '';
+  $('#name-err').textContent = '';
+  UI.renderRoster();
 }
 
 // ------------------------------------------------------------
@@ -675,7 +739,12 @@ cv.addEventListener('mousedown', e => {
 addEventListener('mouseup', e => { G.mouse.down = false; G.hold = false; if (e.button === 1) G.dragRot = false; });
 cv.addEventListener('wheel', e => { if (window.R3) R3.zoom(Math.sign(e.deltaY) * 1.2); e.preventDefault(); }, { passive: false });
 cv.addEventListener('auxclick', e => e.preventDefault());
-addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === 'a' || k === 'arrowleft' || k === 'd' || k === 'arrowright') G.rot = 0; });
+addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'w' || k === 'a' || k === 's' || k === 'd') G.keys[k] = false;
+  if (k === 'arrowleft' || k === 'arrowright') G.rot = 0;
+});
+addEventListener('blur', () => { G.keys = {}; G.rot = 0; G.mouse.down = false; G.hold = false; G.dragRot = false; });
 addEventListener('mousemove', e => {
   if (G.dragRot && window.R3) R3.rotate(-(e.clientX - G.mouse.x) * 0.008);
   G.mouse.x = e.clientX; G.mouse.y = e.clientY; UI.moveFloat(e);
@@ -684,16 +753,17 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (G.state === 'menu' || e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
-  if (k === 'q') usePotion('hp');
-  else if (k === 'w') usePotion('mp');
-  else if (k === '1' || k === 'e') castSkill();
+  if (k === 'w' || k === 'a' || k === 's' || k === 'd') G.keys[k] = true;
+  else if (k === 'q') usePotion('hp');
+  else if (k === 'e') usePotion('mp');
+  else if (k === '1') castSkill();
   else if (k === 'c') UI.toggle('char');
   else if (k === 'i' || k === 'v') UI.toggle('inv');
   else if (k === 'h') UI.toggle('guide');
   else if (k === 'm') { Sfx.muted = !Sfx.muted; UI.msg(Sfx.muted ? 'Sonido desactivado.' : 'Sonido activado.', 'info'); }
   else if (k === ' ') { pickNearest(); e.preventDefault(); }
-  else if (k === 'a' || k === 'arrowleft') G.rot = -1;
-  else if (k === 'd' || k === 'arrowright') G.rot = 1;
+  else if (k === 'arrowleft') G.rot = -1;
+  else if (k === 'arrowright') G.rot = 1;
   else if (k === 'escape') { G.selGem = null; UI.closeAll(); }
 });
 
@@ -702,10 +772,13 @@ addEventListener('keydown', e => {
 // ------------------------------------------------------------
 let last = performance.now();
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = typeof now === 'number' ? now : performance.now();
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  const drew = (G.state === 'play' || G.state === 'dead') && !!window.R3;
   if (G.state === 'play' || G.state === 'dead') { update(dt); UI.tick(); if (window.R3) R3.render(dt); }
   render();
-  requestAnimationFrame(loop);
+  if (drew && window.R3.isSoftwareGl) R3.afterDraw(() => loop(performance.now()));
+  else requestAnimationFrame(loop);
 }
 addEventListener('beforeunload', save);
 UI.initMenu();

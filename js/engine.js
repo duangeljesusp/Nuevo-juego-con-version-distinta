@@ -68,11 +68,22 @@ function isEquip(it) { return EQUIP_KINDS.includes(it.kind); }
 function makeEquip(kind, tier, o = {}) {
   const it = { id: uid++, kind, tier, lvl: o.lvl || 0, luck: !!o.luck, exc: !!o.exc, add: o.add || 0 };
   if (kind === 'weapon') it.wtype = o.wtype || 'espada';
+  else if (SLOTS[kind]) it.cls = o.cls || 'caballero';
   return it;
 }
 function makeWings(tier, lvl = 0) { return { id: uid++, kind: 'wings', tier, lvl, luck: false, exc: false, add: 0 }; }
 function makeGem(g, qty = 1) { return { id: uid++, kind: 'gem', gem: g, qty }; }
 function makePotion(t, qty = 1) { return { id: uid++, kind: 'potion', pot: t, qty }; }
+
+function armorSetOf(it) {
+  const cls = it.cls && CLASS_ARMOR_SETS[it.cls] ? it.cls : 'caballero';
+  const sets = CLASS_ARMOR_SETS[cls];
+  return sets[it.tier] || sets[0];
+}
+function slotMetaOf(kind, cls) {
+  const cs = cls && CLASS_SLOTS[cls] ? CLASS_SLOTS[cls] : null;
+  return (cs && cs[kind]) || SLOTS[kind];
+}
 
 function lvlBonus(l) { return l * 3 + (l > 9 ? (l - 9) * 4 : 0); }
 
@@ -97,7 +108,11 @@ function itemName(it) {
   let n;
   switch (it.kind) {
     case 'weapon': n = WEAPONS[it.wtype][it.tier]; break;
-    case 'helm': case 'armor': case 'boots': n = SLOTS[it.kind].name + ' de ' + ARMOR_SETS[it.tier]; break;
+    case 'helm': case 'armor': case 'boots': {
+      const sm = slotMetaOf(it.kind, it.cls), set = armorSetOf(it);
+      n = sm.name + ' de ' + set.name;
+      break;
+    }
     case 'wings': n = WINGS[it.tier].name; break;
     case 'gem': return GEMS[it.gem].name + (it.qty > 1 ? ' x' + it.qty : '');
     case 'potion': return POTIONS[it.pot].name + (it.qty > 1 ? ' x' + it.qty : '');
@@ -126,7 +141,9 @@ function itemIconHTML(it) {
   if (it.kind === 'potion') return `<span class="pot-ico" style="--c:${POTIONS[it.pot].color}"></span>`;
   if (it.kind === 'weapon') return WEAPON_ICON[it.wtype];
   if (it.kind === 'wings') return '🪽';
-  return SLOTS[it.kind].icon;
+  const sm = slotMetaOf(it.kind, it.cls), set = armorSetOf(it);
+  const hex = '#' + set.primary.toString(16).padStart(6, '0');
+  return `${sm.icon}<span class="tier-dot" style="background:${hex}"></span>`;
 }
 function itemTooltip(it, price) {
   const L = [`<div class="tt-name" style="color:${itemColor(it)}">${itemName(it)}</div>`];
@@ -135,7 +152,13 @@ function itemTooltip(it, price) {
   else {
     const s = itemStats(it);
     if (it.kind === 'weapon') L.push(`<div>Daño: ${s.min} ~ ${s.max}</div>`, `<div class="tt-dim">Clase: ${WEAPON_CLASS[it.wtype]}</div>`);
-    else L.push(`<div>Defensa: ${s.def}</div>`);
+    else {
+      L.push(`<div>Defensa: ${s.def}</div>`);
+      if (SLOTS[it.kind] && it.cls && CLASSES[it.cls]) {
+        const wrong = typeof G !== 'undefined' && G.p && G.p.cls !== it.cls;
+        L.push(`<div class="${wrong ? 'tt-bad' : 'tt-dim'}">Clase exclusiva: ${CLASSES[it.cls].name}</div>`);
+      }
+    }
     if (it.kind === 'wings') L.push(`<div>Aumenta el daño ${Math.round(s.dmg * 100)}%</div>`, `<div>Absorbe ${Math.round(s.absorb * 100)}% del daño</div>`, `<div>+20% velocidad de movimiento</div>`);
     L.push(`<div class="tt-dim">Nivel requerido: ${itemReq(it)}</div>`);
     if (it.luck) L.push(`<div class="tt-opt">Suerte (+5% crítico, +25% éxito con Gema del Alma)</div>`);

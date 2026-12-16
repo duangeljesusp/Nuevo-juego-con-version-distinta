@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Alas de Eternia</title>
   <meta name="description" content="RPG de acción isométrico en el navegador, inspirado en los MMORPG clásicos.">
+  <meta property="og:title" content="Alas de Eternia">
+  <meta property="og:description" content="RPG de acción isométrico en el navegador, inspirado en los MMORPG clásicos.">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -16,15 +18,34 @@
     <div class="menu-box">
       <h1>Alas de <span>Eternia</span></h1>
       <p class="sub">Caza monstruos · consigue gemas · forja tus alas</p>
-      <div id="continue" class="hidden"><button id="continue-btn" class="big"></button><div class="or">o crea un personaje nuevo</div></div>
+      <div id="roster-section">
+        <div class="roster-head">
+          <span>Tus personajes</span>
+          <b id="roster-count">0 / 5</b>
+        </div>
+        <div id="roster-slots" class="roster-grid"></div>
+        <div id="delete-confirm" class="hidden">
+          <span id="delete-msg"></span>
+          <div class="ow-actions">
+            <button id="delete-yes" class="ow-btn danger" type="button">Sí, borrar</button>
+            <button id="delete-no" class="ow-btn" type="button">Cancelar</button>
+          </div>
+        </div>
+      </div>
+      <div id="roster-divider" class="or">Crear personaje nuevo (5 espacios libres)</div>
       <div id="class-cards"></div>
+      <div id="sex-select" class="sex-row" role="group" aria-label="Sexo del personaje">
+        <span class="sex-lbl">Sexo:</span>
+        <button type="button" class="sex-btn sel" data-sex="m">♂ Hombre</button>
+        <button type="button" class="sex-btn" data-sex="f">♀ Mujer</button>
+      </div>
       <div class="create">
         <input id="name-input" maxlength="14" placeholder="Nombre del personaje" autocomplete="off">
         <button id="create-btn" class="big">Entrar a Eternia</button>
       </div>
       <div id="name-err"></div>
       <div id="loading">Cargando motor 3D…</div>
-      <p class="credits">Rueda del ratón: zoom · A / D o botón central: girar la cámara · Necesita internet para cargar el motor 3D.<br>Proyecto original inspirado en los ARPG/MMORPG clásicos. Tu progreso se guarda en este navegador.</p>
+      <p class="credits">WASD o clic izq.: caminar · Q / E: pociones · Flechas ←/→ o botón central: girar la cámara · Rueda: zoom.<br>Proyecto original inspirado en los ARPG/MMORPG clásicos. Puedes guardar hasta 5 personajes en este navegador.</p>
     </div>
   </div>
 
@@ -37,15 +58,16 @@
       <div class="center">
         <div class="slots">
           <div class="hbtn" data-hud="hp" title="Poción Roja (Q)"><span class="pot-ico" style="--c:#e53935"></span><b id="pot-hp-n">0</b><kbd>Q</kbd></div>
-          <div class="hbtn" data-hud="mp" title="Poción Azul (W)"><span class="pot-ico" style="--c:#1e88e5"></span><b id="pot-mp-n">0</b><kbd>W</kbd></div>
+          <div class="hbtn" data-hud="mp" title="Poción Azul (E)"><span class="pot-ico" style="--c:#1e88e5"></span><b id="pot-mp-n">0</b><kbd>E</kbd></div>
           <div class="hbtn skill" id="skill-btn" data-hud="skill" title="Habilidad (clic derecho o 1)">✸<div id="skill-cd"></div><kbd>1</kbd></div>
           <div class="hbtn" id="btn-char" data-hud="char" title="Personaje (C)">👤<kbd>C</kbd></div>
           <div class="hbtn" data-hud="inv" title="Inventario (I)">🎒<kbd>I</kbd></div>
           <div class="hbtn" data-hud="guide" title="Guía (H)">❔<kbd>H</kbd></div>
+          <button type="button" class="hbtn hbtn-menu" id="btn-menu" data-hud="menu" title="Cambiar de personaje" aria-label="Cambiar de personaje">🚪</button>
         </div>
         <div class="exp"><div id="exp-fill"></div><span id="exp-txt"></span></div>
       </div>
-      <div class="orb mp" data-hud="mp" title="Maná (W para poción)"><div id="mp-fill" class="fill"></div><span id="mp-txt"></span></div>
+      <div class="orb mp" data-hud="mp" title="Maná (E para poción)"><div id="mp-fill" class="fill"></div><span id="mp-txt"></span></div>
     </div>
   </div>
 
@@ -87,6 +109,7 @@
 
   <script src="js/data.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/roster.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/game.js"></script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
