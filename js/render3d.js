@@ -780,7 +780,8 @@ function attachWeapon(Hm, w) {
     if (gearSword) Hm.wAim = { g, axis: [0, 1, 0], dir: [Hm.hero ? -0.14 : 0.12, -0.5, 0.86], up: [1, 0, 0] };
     else {
       // báculo inclinado hacia fuera para que la cabeza quede junto al hombro y no tape la cara
-      Hm.wAim = { g, axis: [0, 1, 0], dir: [Hm.hero ? -0.24 : 0.05, 1, Hm.hero ? -0.06 : 0.14], up: [0, 0, 1] };
+      Hm.wAim = { g, axis: [0, 1, 0], dir: [Hm.hero ? -0.24 : 0.05, 1, Hm.hero ? -0.06 : 0.14], up: [0, 0, 1], dirMove: [-0.32, 1, -0.42] };
+      // al correr el báculo se inclina hacia atrás para que la cabeza no pase por delante de la cara
       // cristal luminoso sobre la cabeza del báculo (color según el nivel)
       const col = w.orb ?? ORB_COL[tier] ?? 0x90caf9;
       const cm = new THREE.MeshPhysicalMaterial({ color: col, emissive: col, emissiveIntensity: 1.6, roughness: 0.05, metalness: 0, transmission: 0.35, thickness: 0.2, ior: 1.6, clearcoat: 1 });
@@ -2015,7 +2016,8 @@ function aimWeapon(Hm) {
   // se pasan a espacio mundo con el giro actual de Hm.root y luego al espacio de la mano.
   const parent = a.g.parent; parent.getWorldQuaternion(_qa); _qb.copy(_qa).invert();
   Hm.root.getWorldQuaternion(_qc);
-  const dir = _va.set(...a.dir).normalize().applyQuaternion(_qc).applyQuaternion(_qb);
+  const k = a.dirMove ? (Hm.mvK || 0) : 0;
+  const dir = _va.set(...a.dir).lerp(_vb.set(...(a.dirMove || a.dir)), k).normalize().applyQuaternion(_qc).applyQuaternion(_qb);
   a.g.quaternion.setFromUnitVectors(new THREE.Vector3(...a.axis), dir);
   if (a.upDir) {
     // girar alrededor del eje para que `up` local apunte lo más posible a upDir (en espacio del cuerpo)
@@ -2293,7 +2295,7 @@ function animReal(Hm, s, dt, t) {
   Hm.mixer.update(dt);
   // v0.5.1: el arma se re-orienta cada fotograma respecto al cuerpo (antes quedaba fija a la mano y al
   // correr la espada cruzaba el torso). Se hace antes del golpe para que el ataque la siga balanceando.
-  if (Hm.wAim && Hm.hero) aimWeapon(Hm);
+  if (Hm.wAim && Hm.hero) { Hm.mvK = THREE.MathUtils.damp(Hm.mvK || 0, s.moving ? 1 : 0, 6, dt); aimWeapon(Hm); }
   const atk = s.atk || 0;
   if (atk > 0 || Hm.wtype === 'arco' || Hm.wtype === 'baculo') {
     Hm.root.updateMatrixWorld(true);
