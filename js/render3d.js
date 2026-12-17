@@ -828,17 +828,21 @@ function attachWeapon(Hm, w) {
     }
   } else {
     const bg = new THREE.Group();
-    if (Hm.kind === 'real') { Hm.wAim = { g: bg, axis: [0, 0, 1], dir: [0.1, 1, 0.25], up: [0, -1, 0], upDir: [0, 0, 1] }; }
+    // v0.5.2: arco HORIZONTAL en reposo (eje largo hacia delante, paralelo al suelo, cuerda hacia el cuerpo),
+    // agarrado por la empuñadura (centro de la madera = origen del grupo). Al disparar, el brazo se levanta
+    // hacia delante y la misma orientación lo deja vertical con la cuerda hacia la arquera.
+    if (Hm.kind === 'real') { Hm.wAim = { g: bg, axis: [0, 0, 1], dir: [0, -0.04, 1], up: [0, -1, 0], upDir: [1, -0.35, 0], upAtk: [0, -1, 0.15] }; }
     Hm.handL.add(bg);
-    // arco recurvo laminado: palas que se adelgazan hacia las puntas y se curvan hacia fuera
-    const pts = [[0, 0.06, -0.66], [0, 0.0, -0.58], [0, -0.13, -0.36], [0, -0.17, 0], [0, -0.13, 0.36], [0, 0.0, 0.58], [0, 0.06, 0.66]].map(p => new THREE.Vector3(...p));
+    // arco recurvo laminado (1,0 m): palas que se adelgazan hacia las puntas y se curvan hacia fuera
+    const BS = Hm.kind === 'real' ? 0.76 : 1, BD = Hm.kind === 'real' ? 0.85 : 1, BY = Hm.kind === 'real' ? 0.17 : 0;
+    const pts = [[0, 0.06, -0.66], [0, 0.0, -0.58], [0, -0.13, -0.36], [0, -0.17, 0], [0, -0.13, 0.36], [0, 0.0, 0.58], [0, 0.06, 0.66]].map(p => new THREE.Vector3(0, (p[1] + BY) * BD, p[2] * BS));
     const curve = new THREE.CatmullRomCurve3(pts);
     glowM = M([0x6d4c33, 0x5a3a24, 0x7a8a4a, 0x3a6a6a, 0x8a2a24][tier] || 0x6d4c33, { r: 0.45, m: tier >= 2 ? 0.35 : 0, map: ASSETS.tex.planks || null });
     if (glowM.map) { glowM.map = glowM.map.clone(); glowM.map.repeat.set(2, 0.2); glowM.map.needsUpdate = true; }
     mesh(taperTube(curve, 40, 0.028, 8, t => 1 - Math.pow(Math.abs(t - 0.5) * 2, 1.5) * 0.65), glowM, 0, 0, 0, bg);
-    mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.14, 10), leather, 0, -0.17, 0, bg).rotation.x = Math.PI / 2;
-    for (const z of [-0.65, 0.65]) mesh(new THREE.SphereGeometry(0.014, 8, 6), gold, 0, 0.06, z, bg);
-    const sg = new THREE.BufferGeometry().setFromPoints([pts[0], new THREE.Vector3(0, 0.06, 0), pts[6]]);
+    mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.14, 10), leather, 0, pts[3].y, 0, bg).rotation.x = Math.PI / 2;
+    for (const z of [-0.65, 0.65]) mesh(new THREE.SphereGeometry(0.014, 8, 6), gold, 0, pts[6].y, z * BS, bg);
+    const sg = new THREE.BufferGeometry().setFromPoints([pts[0], new THREE.Vector3(0, pts[6].y, 0), pts[6]]);
     const str = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xe8e0d0 })); bg.add(str); Hm.string = sg;
   }
   Hm.weaponMat = glowM; Hm.weaponLvl = w.lvl || 0; Hm.wtype = w.wtype; Hm.customGlow = w.glow;
@@ -1102,9 +1106,11 @@ const G3D_MAP = { Spine: 'Spine02', Spine1: 'Spine01', Spine2: 'Spine', Neck: 'n
 // hacia delante y se añade respiración y un leve balanceo.
 const TW = -0.7;
 const HERO_POSE = {
-  caballero_m: { arm: 0.31, fwd: -0.10, elbow: -0.30, wrist: 0.10, twist: TW }, caballero_f: { arm: 0.30, fwd: -0.10, elbow: -0.28, wrist: 0.10, twist: TW },
-  hechicero_m: { arm: 0.30, fwd: -0.08, elbow: -0.30, wrist: 0.08, twist: TW }, hechicero_f: { arm: 0.30, fwd: -0.08, elbow: -0.28, wrist: 0.08, twist: TW },
-  arquera_m: { arm: 0.30, fwd: -0.08, elbow: -0.26, wrist: 0.08, twist: TW }, arquera_f: { arm: 0.30, fwd: -0.08, elbow: -0.26, wrist: 0.08, twist: TW }
+  // v0.5.2: brazos más atrás, en el plano lateral del torso (mano ≈ 2 cm por delante del hombro, codo apenas
+  // flexionado), sin cambiar la separación `arm` que los mantiene fuera del torso
+  caballero_m: { arm: 0.31, fwd: 0.10, elbow: -0.12, wrist: 0.10, twist: TW }, caballero_f: { arm: 0.30, fwd: 0.12, elbow: -0.11, wrist: 0.10, twist: TW },
+  hechicero_m: { arm: 0.30, fwd: 0.09, elbow: -0.13, wrist: 0.08, twist: TW }, hechicero_f: { arm: 0.30, fwd: 0.12, elbow: -0.11, wrist: 0.08, twist: TW },
+  arquera_m: { arm: 0.30, fwd: 0.11, elbow: -0.12, wrist: 0.08, twist: TW }, arquera_f: { arm: 0.30, fwd: 0.09, elbow: -0.12, wrist: 0.08, twist: TW }
 };
 function proceduralIdle(scene, cfg, dur = 4) {
   const sc = SkeletonUtils.clone(scene);
@@ -1151,6 +1157,77 @@ function proceduralIdle(scene, cfg, dur = 4) {
   if (hips) tracks.push(new THREE.VectorKeyframeTrack('Hips.position', [0, dur], [...hips.position.toArray(), ...hips.position.toArray()]));
   return new THREE.AnimationClip('idle', dur, tracks);
 }
+// v0.5.2: puño cerrado. Los modelos Grab3D no tienen huesos de dedos (hechicero_m sí, pero sus pesos son
+// pobres y doblarlos arruga la malla), así que se
+// deforma la geometría de la mano del arma en el espacio de bind: los vértices más allá de los nudillos
+// se enrollan alrededor de un eje paralelo a la línea de nudillos (lado de la palma), como un puño que
+// envuelve un mango. La geometría es compartida por todos los clones, así que se hace una vez al cargar.
+// Devuelve, en el espacio local del hueso de la mano, el centro del hueco del puño y su eje (por donde
+// pasa el mango), que buildHero usa para colocar el arma.
+const FIST = {
+  caballero_m: { side: 'Right' }, caballero_f: { side: 'Right' },
+  hechicero_m: { side: 'Right', r: 0.19 }, hechicero_f: { side: 'Right', r: 0.19 },   // báculo más grueso que una empuñadura
+  arquera_m: { side: 'Left' }, arquera_f: { side: 'Left' }
+};
+function fistHand(scene, cfg) {
+  const side = cfg.side, k = cfg.k ?? 0.56, rK = cfg.r ?? 0.15, thMax = cfg.thMax ?? 3.3;
+  let out = null;
+  scene.updateMatrixWorld(true);
+  scene.traverse(mesh => {
+    if (out || !mesh.isSkinnedMesh) return;
+    const sk = mesh.skeleton, names = sk.bones.map(b => b.name);
+    const hi = names.indexOf(side + 'Hand'); if (hi < 0) return;
+    const set = new Set(names.map((n, i) => (n === side + 'Hand' || n.startsWith(side + 'Hand') && !n.endsWith('_end')) ? i : -1).filter(i => i >= 0));
+    const Ml = sk.boneInverses[hi].clone().multiply(mesh.bindMatrix), Mi = Ml.clone().invert();
+    const Rl = new THREE.Matrix3().setFromMatrix4(Ml), Ri = new THREE.Matrix3().setFromMatrix4(Mi);
+    const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, Ji = g.attributes.skinIndex, Wt = g.attributes.skinWeight;
+    const v = new THREE.Vector3(), idx = [], loc = [], wts = [];
+    for (let i = 0; i < P.count; i++) {
+      let w = 0; for (let c = 0; c < 4; c++) if (set.has(Ji.getComponent(i, c))) w += Wt.getComponent(i, c);
+      if (w < 0.05) continue;
+      v.fromBufferAttribute(P, i).applyMatrix4(Ml); idx.push(i); loc.push(v.clone()); wts.push(Math.min(1, w));
+    }
+    const core = loc.filter((q, j) => wts[j] > 0.5);
+    if (core.length < 20) return;
+    // ejes de la mano por PCA: Y = muñeca->dedos; en la zona de los dedos, S = a lo ancho (dedos uno junto
+    // a otro) y n = grosor (dorso<->palma)
+    const pca = (pts, skip) => {
+      const c = new THREE.Vector3(); pts.forEach(p => c.add(p)); c.divideScalar(pts.length);
+      const C = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+      for (const p of pts) { const d = [p.x - c.x, p.y - c.y, p.z - c.z]; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a * 3 + b] += d[a] * d[b]; }
+      let x = new THREE.Vector3(0.31, 0.83, 0.47);
+      for (let it = 0; it < 80; it++) { const y = new THREE.Vector3(C[0] * x.x + C[1] * x.y + C[2] * x.z, C[3] * x.x + C[4] * x.y + C[5] * x.z, C[6] * x.x + C[7] * x.y + C[8] * x.z); for (const q of skip) y.addScaledVector(q, -y.dot(q)); x = y.normalize(); }
+      return x;
+    };
+    const Y = pca(core, []); if (Y.y < 0) Y.negate();
+    const ts = core.map(q => q.dot(Y)).sort((a, b) => a - b);
+    const y0 = ts[Math.floor(ts.length * 0.01)], y1 = ts[ts.length - 1], L = y1 - y0, yk = y0 + k * L;
+    const fing = core.filter(q => q.dot(Y) > y0 + 0.6 * L);
+    const S = pca(fing, [Y]), n = new THREE.Vector3().crossVectors(S, Y).normalize();
+    // signo: en la A-pose las palmas miran hacia el cuerpo (+X mundo la derecha, -X la izquierda); `flip` corrige
+    const inward = new THREE.Vector3(side === 'Right' ? 1 : -1, 0, 0).applyMatrix3(new THREE.Matrix3().setFromMatrix4(sk.boneInverses[hi])).normalize();
+    if (n.dot(inward) * (cfg.flip ? -1 : 1) < 0) n.negate();
+    S.crossVectors(Y, n).normalize();
+    const fh = loc.filter((q, j) => wts[j] > 0.5 && q.dot(Y) > yk).map(q => q.dot(n)).sort((a, b) => a - b);
+    const fs = loc.filter((q, j) => wts[j] > 0.5 && q.dot(Y) > yk).map(q => q.dot(S)).sort((a, b) => a - b);
+    const c0 = fh[Math.floor(fh.length / 2)] || 0, sMid = fs[Math.floor(fs.length / 2)] || 0, r = rK * L;
+    const nr = new THREE.Vector3();
+    for (let j = 0; j < idx.length; j++) {
+      const q = loc[j], t = q.dot(Y) - yk; if (t <= 0) continue;
+      const w = wts[j], h = q.dot(n), ls = q.dot(S), dh = h - c0 - r;
+      let th = t / r, ex = 0; if (th > thMax) { ex = (t - thMax * r) * 0.35; th = thMax; }
+      const na = yk - dh * Math.sin(th) + ex * Math.cos(th), nh = c0 + r + dh * Math.cos(th) + ex * Math.sin(th);
+      const bent = new THREE.Vector3().addScaledVector(Y, na).addScaledVector(n, nh).addScaledVector(S, ls);
+      const p = q.clone().lerp(bent, w).applyMatrix4(Mi);
+      P.setXYZ(idx[j], p.x, p.y, p.z);
+      if (N) { nr.fromBufferAttribute(N, idx[j]).applyMatrix3(Rl).normalize().applyAxisAngle(S, th * w).applyMatrix3(Ri).normalize(); N.setXYZ(idx[j], nr.x, nr.y, nr.z); }
+    }
+    P.needsUpdate = true; if (N) N.needsUpdate = true;
+    const center = new THREE.Vector3().addScaledVector(Y, yk).addScaledVector(n, c0 + r * 0.92).addScaledVector(S, sMid);
+    out = { side, bone: side + 'Hand', center, axis: S.clone(), palm: n.clone(), L };
+  });
+  return out;
+}
 function inPlace(clip) {
   // quita el desplazamiento horizontal de la cadera (el juego mueve al personaje)
   const k = clip.clone();
@@ -1169,6 +1246,7 @@ async function loadModels() {
     const own = {}; for (const c of g.animations) own[c.name.toLowerCase()] = inPlace(c);
     const clips = { idle: proceduralIdle(g.scene, HERO_POSE[k]), walk: own.walk, run: own.run || own.walk };
     const m = prepModel(g.scene, clips, 0); m.scale = 1; m.key = k;
+    try { m.fist = fistHand(g.scene, FIST[k]); } catch (e) { console.warn('puño', k, e); }
     g.scene.traverse(o => { if (o.isMesh) { o.material.side = THREE.FrontSide; o.material.envMapIntensity = 1.0; } });
     MODELS.heroes[k] = m;
   }).catch(e => console.warn('héroe', k, e))));
@@ -2009,6 +2087,27 @@ function attachMaleHair3D(Hm, hairCol) {
 // Orienta el arma respecto al cuerpo (en la pose de reposo) para un agarre natural: espada hacia delante y abajo,
 // báculo vertical con el cristal arriba, arco vertical con el vientre hacia delante. Luego sigue a la mano.
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _qc = new THREE.Quaternion();
+// v0.5.2: gira la muñeca para que el eje del puño (por donde pasa el mango) coincida con la dirección
+// del arma; así el arma conserva su orientación respecto al cuerpo y el mango sigue dentro del puño.
+const _fa = new THREE.Vector3(), _fq = new THREE.Quaternion(), _fp = new THREE.Quaternion();
+function weaponDirWorld(Hm, out) {
+  const a = Hm.wAim; Hm.root.updateMatrixWorld(true); Hm.root.getWorldQuaternion(_qc);
+  const k = a.dirMove ? (Hm.mvK || 0) : 0;
+  return out.set(...a.dir).lerp(_vb.set(...(a.dirMove || a.dir)), k).normalize().applyQuaternion(_qc);
+}
+function alignFist(Hm) {
+  const f = Hm.fist; if (!f || !Hm.wAim) return;
+  const want = weaponDirWorld(Hm, new THREE.Vector3());
+  f.bone.updateMatrixWorld(true); f.bone.getWorldQuaternion(_fq);
+  const cur = _fa.copy(f.axis).applyQuaternion(_fq);
+  if (cur.dot(want) < 0) cur.negate();
+  const q = new THREE.Quaternion().setFromUnitVectors(cur, want);
+  f.bone.parent.getWorldQuaternion(_fp);
+  // rotación en mundo aplicada al hueso: local' = P^-1 * q * P * local
+  f.bone.quaternion.premultiply(_fp.clone().invert().multiply(q).multiply(_fp)).normalize();
+  f.bone.updateMatrixWorld(true);
+  Hm.fistErr = Math.acos(Math.min(1, Math.abs(cur.dot(want))));
+}
 function aimWeapon(Hm) {
   const a = Hm.wAim; if (!a) return;
   Hm.root.updateMatrixWorld(true);
@@ -2021,7 +2120,7 @@ function aimWeapon(Hm) {
   a.g.quaternion.setFromUnitVectors(new THREE.Vector3(...a.axis), dir);
   if (a.upDir) {
     // girar alrededor del eje para que `up` local apunte lo más posible a upDir (en espacio del cuerpo)
-    const want = _vb.set(...a.upDir).applyQuaternion(_qc).applyQuaternion(_qb).projectOnPlane(dir).normalize();
+    const want = _vb.set(...a.upDir).lerp(new THREE.Vector3(...(a.upAtk || a.upDir)), a.upAtk ? (Hm.atkK || 0) : 0).applyQuaternion(_qc).applyQuaternion(_qb).projectOnPlane(dir).normalize();
     const cur = new THREE.Vector3(...a.up).applyQuaternion(a.g.quaternion).projectOnPlane(dir).normalize();
     const ang = Math.atan2(new THREE.Vector3().crossVectors(cur, want).dot(dir), cur.dot(want));
     a.g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(dir, ang));
@@ -2114,6 +2213,13 @@ function buildHero(o, base, key) {
   Hm.handRS = gR; Hm.handLS = gL;
   Hm.handR = new THREE.Group(); Hm.handR.position.set(0, 0.07, 0.02); Hm.handR.rotation.set(GRIP.rx, GRIP.ry, GRIP.rz); gR.add(Hm.handR);
   Hm.handL = new THREE.Group(); Hm.handL.position.set(0, 0.07, 0.02); Hm.handL.rotation.set(GRIP.lx, GRIP.ly, GRIP.lz); gL.add(Hm.handL);
+  if (base.fist) {
+    // v0.5.2: el mango pasa por el hueco del puño cerrado
+    const f = base.fist, hb = B(f.bone), ws = hb.getWorldScale(new THREE.Vector3());
+    const hg = f.side === 'Right' ? Hm.handR : Hm.handL;
+    hg.position.set(f.center.x * ws.x, f.center.y * ws.y, f.center.z * ws.z);
+    Hm.fist = { bone: hb, axis: f.axis.clone(), hg };
+  }
   Hm.back = socket(B('Spine2')); Hm.headS = socket(B('Head'));
   Hm.backA = bodyAligned(Hm.back, Hm); Hm.headA = bodyAligned(Hm.headS, Hm);
   Hm.foreL = socket(B('LeftForeArm')); Hm.foreR = socket(B('RightForeArm'));
@@ -2131,7 +2237,7 @@ function buildHero(o, base, key) {
     const r = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.85, 48), glowMat(o.aura, 0.5)); r.rotation.x = -Math.PI / 2; r.position.y = 0.05; Hm.root.add(r); Hm.aura = r;
     const r2 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.9, 24, 1, true), glowMat(o.aura, 0.025)); r2.position.y = 0.95; Hm.root.add(r2);
   }
-  aimWeapon(Hm);
+  alignFist(Hm); aimWeapon(Hm);
   addContactShadow(Hm.root, 0.56);
   return Hm;
 }
@@ -2295,7 +2401,8 @@ function animReal(Hm, s, dt, t) {
   Hm.mixer.update(dt);
   // v0.5.1: el arma se re-orienta cada fotograma respecto al cuerpo (antes quedaba fija a la mano y al
   // correr la espada cruzaba el torso). Se hace antes del golpe para que el ataque la siga balanceando.
-  if (Hm.wAim && Hm.hero) { Hm.mvK = THREE.MathUtils.damp(Hm.mvK || 0, s.moving ? 1 : 0, 6, dt); aimWeapon(Hm); }
+  Hm.atkK = (s.atk || 0) > 0 ? 1 : 0;
+  if (Hm.wAim && Hm.hero) { Hm.mvK = THREE.MathUtils.damp(Hm.mvK || 0, s.moving ? 1 : 0, 6, dt); alignFist(Hm); aimWeapon(Hm); }
   const atk = s.atk || 0;
   if (atk > 0 || Hm.wtype === 'arco' || Hm.wtype === 'baculo') {
     Hm.root.updateMatrixWorld(true);
@@ -2939,6 +3046,13 @@ function updCamera(dt) {
   const cp = Math.cos(camS.pitch) * camS.dist;
   camera.position.set(camS.tgt.x + Math.sin(camS.yaw) * cp, camS.tgt.y + Math.sin(camS.pitch) * camS.dist, camS.tgt.z + Math.cos(camS.yaw) * cp);
   camera.lookAt(camS.tgt);
+  if (camS.look && player) {
+    // cámara de depuración (pruebas visuales): mira a la mano o al pecho desde un desfase en espacio del cuerpo
+    const L = camS.look, tg = new THREE.Vector3(), P = L.hm || player;
+    if (L.hand && P.fist) P.fist.hg.getWorldPosition(tg); else { P.root.getWorldPosition(tg); tg.y += L.y ?? 1.0; }
+    const off = new THREE.Vector3(...L.off).applyQuaternion(P.root.getWorldQuaternion(new THREE.Quaternion()));
+    camera.position.copy(tg).add(off); camera.lookAt(tg);
+  }
   sun.position.copy(camS.tgt).addScaledVector(sunDir, 45); sun.target.position.copy(camS.tgt);
   torch.position.set(p.x, H(p.x, p.y) + 2.4, p.y);
   if (particles) particles.position.set(camS.tgt.x, H(camS.tgt.x, camS.tgt.z), camS.tgt.z);
@@ -3500,7 +3614,7 @@ const R3api = {
   zoom(d) { camS.dist = clamp(camS.dist + d, 6, 24); },
   rotate(d) { camS.yaw += d; }
 };
-R3api.GRIP = GRIP; R3api.MODELS = MODELS; R3api.PV = PV; R3api.dbg = () => ({ petHm, player });
+R3api.GRIP = GRIP; R3api.MODELS = MODELS; R3api.HERO_POSE = HERO_POSE; R3api.proceduralIdle = proceduralIdle; R3api.buildChar = buildChar; R3api.animAny = animAny; R3api.PV = PV; R3api.dbg = () => ({ petHm, player });
 R3api.applyOptions = applyOptions; R3api.qual = QUAL; R3api.QUAL_PRESETS = QUAL_PRESETS;
 R3api.cam = camS; R3api.ASSETS = ASSETS; R3api.THREE = THREE; R3api.renderer = renderer; R3api.scene = scene;
 Promise.all([
