@@ -772,15 +772,19 @@ function attachWeapon(Hm, w) {
     const g = new THREE.Group(); Hm.handR.add(g);
     const mdl = (gearSword || gearStaff).clone(true);
     const len = gearSword ? 1.02 + tier * 0.07 : 1.85; mdl.scale.multiplyScalar(len);
+    // v0.5.3: el fuste del báculo (≈6 cm de grosor con las lianas) no cabía en un puño: se adelgaza a ~3,5 cm
+    if (gearStaff) { mdl.scale.x *= 0.58; mdl.scale.z *= 0.58; }
     g.add(mdl);
     glowM = null;
     mdl.traverse(c => { if (c.isMesh) { c.material = c.material.clone(); c.castShadow = true; if (!glowM) glowM = c.material; } });
     glowM.emissive = glowM.emissive || new THREE.Color(0); glowM.emissiveMap = glowM.map;
     glowM.userData.base = { c: new THREE.Color(0x000000), i: 0 };
-    if (gearSword) Hm.wAim = { g, axis: [0, 1, 0], dir: [Hm.hero ? -0.14 : 0.12, -0.5, 0.86], up: [1, 0, 0] };
+    // v0.5.3: hoja hacia abajo y algo adelantada, paralela a la pierna por fuera (antes casi horizontal al frente)
+    if (gearSword) Hm.wAim = { g, axis: [0, 1, 0], dir: Hm.hero ? [-0.12, -0.80, 0.58] : [0.12, -0.5, 0.86], up: [1, 0, 0], dirMove: Hm.hero ? [-0.28, -0.72, 0.62] : null };
     else {
       // báculo inclinado hacia fuera para que la cabeza quede junto al hombro y no tape la cara
-      Hm.wAim = { g, axis: [0, 1, 0], dir: [Hm.hero ? -0.24 : 0.05, 1, Hm.hero ? -0.06 : 0.14], up: [0, 0, 1], dirMove: [-0.32, 1, -0.42] };
+      // v0.5.3: casi vertical al costado, la cabeza del báculo ~7° hacia fuera (el antebrazo adelantado ya lo separa de la cara)
+      Hm.wAim = { g, axis: [0, 1, 0], dir: [Hm.hero ? -0.12 : 0.05, 1, Hm.hero ? 0.04 : 0.14], up: [0, 0, 1], dirMove: [-0.22, 1, -0.20] };
       // al correr el báculo se inclina hacia atrás para que la cabeza no pase por delante de la cara
       // cristal luminoso sobre la cabeza del báculo (color según el nivel)
       const col = w.orb ?? ORB_COL[tier] ?? 0x90caf9;
@@ -1108,8 +1112,12 @@ const TW = -0.7;
 const HERO_POSE = {
   // v0.5.2: brazos más atrás, en el plano lateral del torso (mano ≈ 2 cm por delante del hombro, codo apenas
   // flexionado), sin cambiar la separación `arm` que los mantiene fuera del torso
-  caballero_m: { arm: 0.31, fwd: 0.10, elbow: -0.12, wrist: 0.10, twist: TW }, caballero_f: { arm: 0.30, fwd: 0.12, elbow: -0.11, wrist: 0.10, twist: TW },
-  hechicero_m: { arm: 0.30, fwd: 0.09, elbow: -0.13, wrist: 0.08, twist: TW }, hechicero_f: { arm: 0.30, fwd: 0.12, elbow: -0.11, wrist: 0.08, twist: TW },
+  // v0.5.3: caballero con los brazos más pegados al cuerpo y el codo algo más doblado; hechicero con el brazo
+  // del báculo (R) doblado ~75° (antebrazo hacia delante y algo hacia fuera, `yaw`: el puño queda vertical sin
+  // forzar la muñeca y el báculo no tapa la cara ni de frente, ni de lado, ni en la vista 3/4 de la selección)
+  caballero_m: { arm: 0.22, fwd: 0.05, elbow: -0.18, wrist: 0.06, twist: TW }, caballero_f: { arm: 0.21, fwd: 0.06, elbow: -0.17, wrist: 0.06, twist: TW },
+  hechicero_m: { arm: 0.24, fwd: 0.07, elbow: -0.22, wrist: 0.06, twist: TW, R: { arm: 0.20, fwd: 0.22, elbow: -1.30, wrist: 0, yaw: 0.45 } },
+  hechicero_f: { arm: 0.23, fwd: 0.08, elbow: -0.20, wrist: 0.06, twist: TW, R: { arm: 0.19, fwd: 0.22, elbow: -1.30, wrist: 0, yaw: 0.45 } },
   arquera_m: { arm: 0.30, fwd: 0.11, elbow: -0.12, wrist: 0.08, twist: TW }, arquera_f: { arm: 0.30, fwd: 0.09, elbow: -0.12, wrist: 0.08, twist: TW }
 };
 function proceduralIdle(scene, cfg, dur = 4) {
@@ -1117,7 +1125,7 @@ function proceduralIdle(scene, cfg, dur = 4) {
   const bones = []; sc.traverse(o => { if (o.isBone) bones.push(o); });
   const by = n => bones.find(b => b.name === n);
   const rest = new Map(bones.map(b => [b, b.quaternion.clone()]));
-  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const pw = new THREE.Quaternion(), qw = new THREE.Quaternion(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
   const rotW = (b, ax, ang) => {
     if (!b || !ang) return;
@@ -1141,13 +1149,15 @@ function proceduralIdle(scene, cfg, dur = 4) {
       const sh = by(S + 'Shoulder'), a = by(S + 'Arm'), f = by(S + 'ForeArm'), h = by(S + 'Hand');
       if (!a || !f) continue;
       rotW(sh, Z, sg * 0.012 * br);                                  // hombros suben al inspirar
-      const cur = armAng(a, f), tgt = cfg.arm + 0.015 * sw;
+      const cs = { ...cfg, ...(cfg[S[0]] || {}) };                    // ajustes propios de un lado (L/R)
+      const cur = armAng(a, f), tgt = cs.arm + 0.015 * sw;
       // izquierda (+X) baja girando -Z; derecha (-X) baja girando +Z
       rotW(a, Z, sg * (cur - tgt));
-      rotW(a, X, cfg.fwd + 0.02 * sw);                               // brazo apenas adelantado
-      rotW(f, X, cfg.elbow - 0.03 * sw);                             // codo flexionado hacia delante
+      rotW(a, X, cs.fwd + 0.02 * sw);                                // + = brazo hacia atrás
+      rotW(f, X, cs.elbow - 0.03 * sw);                              // codo flexionado hacia delante
+      if (cs.yaw) rotW(a, Y, -sg * cs.yaw);                          // rotación externa: antebrazo hacia fuera
       if (h && cfg.twist) { sc.updateMatrixWorld(true); f.getWorldPosition(p1); h.getWorldPosition(p2); rotW(f, p2.sub(p1).normalize(), sg * cfg.twist); } // palmas hacia los muslos
-      rotW(h, Z, sg * cfg.wrist);                                    // muñeca relajada hacia el muslo
+      rotW(h, Z, sg * cs.wrist);                                     // muñeca relajada hacia el muslo
     }
     times.push(t);
     for (const b of bones) vals.get(b).push(...b.quaternion.toArray());
@@ -1165,8 +1175,11 @@ function proceduralIdle(scene, cfg, dur = 4) {
 // Devuelve, en el espacio local del hueso de la mano, el centro del hueco del puño y su eje (por donde
 // pasa el mango), que buildHero usa para colocar el arma.
 const FIST = {
-  caballero_m: { side: 'Right' }, caballero_f: { side: 'Right' },
-  hechicero_m: { side: 'Right', r: 0.19 }, hechicero_f: { side: 'Right', r: 0.19 },   // báculo más grueso que una empuñadura
+  // v0.5.3: `relax` = mano libre con los dedos semicerrados (misma deformación, curva más abierta)
+  caballero_m: { side: 'Right', r: 0.13, thMax: 3.6, relax: { side: 'Left', r: 0.42, thMax: 1.05, k: 0.6 } },
+  caballero_f: { side: 'Right', r: 0.13, thMax: 3.6, relax: { side: 'Left', r: 0.42, thMax: 1.05, k: 0.6 } },
+  hechicero_m: { side: 'Right', r: 0.14, thMax: 3.6, relax: { side: 'Left', r: 0.42, thMax: 1.05, k: 0.6 } },
+  hechicero_f: { side: 'Right', r: 0.14, thMax: 3.6, relax: { side: 'Left', r: 0.42, thMax: 1.05, k: 0.6 } },
   arquera_m: { side: 'Left' }, arquera_f: { side: 'Left' }
 };
 function fistHand(scene, cfg) {
@@ -1246,7 +1259,7 @@ async function loadModels() {
     const own = {}; for (const c of g.animations) own[c.name.toLowerCase()] = inPlace(c);
     const clips = { idle: proceduralIdle(g.scene, HERO_POSE[k]), walk: own.walk, run: own.run || own.walk };
     const m = prepModel(g.scene, clips, 0); m.scale = 1; m.key = k;
-    try { m.fist = fistHand(g.scene, FIST[k]); } catch (e) { console.warn('puño', k, e); }
+    try { m.fist = fistHand(g.scene, FIST[k]); if (FIST[k].relax) fistHand(g.scene, FIST[k].relax); } catch (e) { console.warn('puño', k, e); }
     g.scene.traverse(o => { if (o.isMesh) { o.material.side = THREE.FrontSide; o.material.envMapIntensity = 1.0; } });
     MODELS.heroes[k] = m;
   }).catch(e => console.warn('héroe', k, e))));
@@ -1287,19 +1300,52 @@ function normalizeLong(sc, staff) {
   const ax = pow(null), ax2 = pow(ax);
   const ts = pts.map(p => p.clone().sub(c).dot(ax)), us = pts.map(p => p.clone().sub(c).dot(ax2));
   let t0 = Infinity, t1 = -Infinity; ts.forEach(t => { t0 = Math.min(t0, t); t1 = Math.max(t1, t); });
-  const NB = 20, lo = new Array(NB).fill(Infinity), hi = new Array(NB).fill(-Infinity);
+  const NB = 40, lo = new Array(NB).fill(Infinity), hi = new Array(NB).fill(-Infinity);
   ts.forEach((t, i) => { const b = Math.min(NB - 1, Math.floor((t - t0) / (t1 - t0) * NB)); lo[b] = Math.min(lo[b], us[i]); hi[b] = Math.max(hi[b], us[i]); });
   const w = lo.map((l, i) => Math.max(0, hi[i] - l));
   let gi = 0; w.forEach((x, i) => { if (x > w[gi]) gi = i; });
   let dirSign, gripF;
-  if (staff) { dirSign = gi >= NB / 2 ? 1 : -1; gripF = dirSign > 0 ? 0.4 : 0.6; }
+  // v0.5.3: báculo agarrado a media altura; espada agarrada justo bajo la guarda (el puño toca la guarda)
+  if (staff) { dirSign = gi >= NB / 2 ? 1 : -1; gripF = 0.5; }
   else {
-    let a = gi, b = gi; while (a > 0 && w[a - 1] > w[gi] * 0.55) a--; while (b < NB - 1 && w[b + 1] > w[gi] * 0.55) b++;
+    let a = gi, b = gi; while (a > 0 && w[a - 1] > w[gi] * 0.5) a--; while (b < NB - 1 && w[b + 1] > w[gi] * 0.5) b++;
     const lowSide = a, highSide = NB - 1 - b;                 // bins de hoja a cada lado de la guarda
     dirSign = highSide >= lowSide ? 1 : -1;                    // la hoja es el lado más largo
-    gripF = dirSign > 0 ? a / NB * 0.5 : ((b + 1) / NB + 1) * 0.5;
+    const FH = 0.042;                                          // medio ancho del puño (fracción del largo)
+    gripF = dirSign > 0 ? Math.max(0.04, a / NB - FH) : Math.min(0.96, (b + 1) / NB + FH);
   }
-  const L = t1 - t0, grip = c.clone().addScaledVector(ax, t0 + gripF * L);
+  const L = t1 - t0, tg = t0 + gripF * L;
+  // centro real de la sección en el punto de agarre (el mango/báculo no está siempre sobre el eje PCA)
+  const ax3 = new THREE.Vector3().crossVectors(ax, ax2).normalize(), sl = [];
+  pts.forEach((p, i) => { if (Math.abs(ts[i] - tg) < 0.025 * L) sl.push(p); });
+  const med = a => { a.sort((x, y) => x - y); return a.length ? a[a.length >> 1] : 0; };
+  if (!staff) {
+    // v0.5.3: mango más corto por detrás del puño (estas espadas élficas traen ~30 cm de empuñadura y, con la
+    // hoja hacia abajo, el resto del mango subía por el antebrazo). El tramo entre el puño y el pomo se
+    // comprime a lo largo del eje y el pomo se desplaza entero, sin deformarse.
+    const sd = dirSign, fe = tg - sd * 0.042 * L, pe = (sd > 0 ? t0 : t1) + sd * 0.06 * L, keep = 0.045 * L;
+    const span = (fe - pe) * sd;
+    if (span > keep * 1.2) {
+      const shift = span - keep, wv = new THREE.Vector3(), inv = new THREE.Matrix4();
+      sc.traverse(o => {
+        if (!o.isMesh) return;
+        const P = o.geometry.attributes.position; inv.copy(o.matrixWorld).invert();
+        for (let i = 0; i < P.count; i++) {
+          wv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+          const t = wv.clone().sub(c).dot(ax), d = (fe - t) * sd;       // d > 0: detrás del puño
+          if (d <= 0) continue;
+          const nd = d >= span ? d - shift : d * keep / span;
+          wv.addScaledVector(ax, (d - nd) * sd).applyMatrix4(inv); P.setXYZ(i, wv.x, wv.y, wv.z);
+        }
+        P.needsUpdate = true; o.geometry.computeBoundingSphere(); o.geometry.computeBoundingBox();
+      });
+    }
+  }
+  const grip = c.clone().addScaledVector(ax, tg);
+  if (sl.length > 8) {
+    const m2 = med(sl.map(p => p.clone().sub(c).dot(ax2))), m3 = med(sl.map(p => p.clone().sub(c).dot(ax3)));
+    grip.addScaledVector(ax2, m2).addScaledVector(ax3, m3);
+  }
   const up = ax.clone().multiplyScalar(dirSign);
   const q = new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(0, 1, 0));
   // la cara plana de la hoja mira a +Z
@@ -2399,6 +2445,9 @@ function animReal(Hm, s, dt, t) {
   const want = s.moving ? (s.run ? 'run' : 'walk') : 'idle', nx = Hm.acts[want] || Hm.acts.idle;
   if (nx && nx !== Hm.cur) { nx.reset().play(); if (Hm.cur) Hm.cur.crossFadeTo(nx, 0.2, false); Hm.cur = nx; }
   Hm.mixer.update(dt);
+  // v0.5.3: al andar/correr el clip propio cruza la mano del arma por delante de la cadera; se abre un poco el
+  // brazo (y, en el caballero, la hoja apunta algo más hacia fuera) para que la espada no cruce la pierna
+  if (Hm.wAim && Hm.hero && Hm.wtype === 'espada' && (Hm.mvK || 0) > 0.01) { Hm.root.updateMatrixWorld(true); rotBone(Hm.bones.ra, 0, 0, 1, -0.26 * Hm.mvK, Hm); }
   // v0.5.1: el arma se re-orienta cada fotograma respecto al cuerpo (antes quedaba fija a la mano y al
   // correr la espada cruzaba el torso). Se hace antes del golpe para que el ataque la siga balanceando.
   Hm.atkK = (s.atk || 0) > 0 ? 1 : 0;
@@ -2408,7 +2457,9 @@ function animReal(Hm, s, dt, t) {
     Hm.root.updateMatrixWorld(true);
     if (atk > 0) {
       const k = 1 - atk / (s.atkDur || 0.25);
-      if (Hm.wtype === 'baculo') { rotBone(Hm.bones.ra, 1, 0, 0, -1.4, Hm); }
+      // v0.5.3: el codo ya va doblado ~75° en reposo; al lanzar se adelanta el brazo y se estira el codo para
+      // presentar el báculo al frente (antes quedaba horizontal por encima de la cabeza)
+      if (Hm.wtype === 'baculo') { if (Hm.hero) { rotBone(Hm.bones.ra, 1, 0, 0, -1.05, Hm); rotBone(Hm.bones.rfa, 1, 0, 0, 0.75, Hm); } else rotBone(Hm.bones.ra, 1, 0, 0, -1.4, Hm); }
       else if (Hm.wtype === 'arco') { rotBone(Hm.bones.la, 1, 0, 0, -1.5, Hm); rotBone(Hm.bones.ra, 1, 0, 0, -1.3, Hm); rotBone(Hm.bones.rfa, 0, 1, 0, 0.6, Hm); }
       else { rotBone(Hm.bones.sp, 0, 1, 0, 0.5 - k * 1.0, Hm); rotBone(Hm.bones.ra, 1, 0, 0, -2.7 + k * 2.3, Hm); }
     }
