@@ -18,6 +18,10 @@
     <div class="menu-box">
       <h1>Alas de <span>Eternia</span></h1>
       <p class="sub">Caza monstruos · consigue gemas · forja tus alas</p>
+      <div class="menu-tools">
+        <button id="btn-opts-menu" type="button" title="Opciones gráficas">⚙️ Opciones</button>
+        <button id="btn-credits" type="button" title="Créditos y licencias">📜 Créditos</button>
+      </div>
       <div id="roster-section">
         <div class="roster-head">
           <span>Tus personajes</span>
@@ -34,7 +38,7 @@
       </div>
       <div id="roster-divider" class="or">Crear personaje nuevo (5 espacios libres)</div>
       <div class="create-row">
-        <div id="char-preview"><canvas id="preview3d"></canvas><span id="preview-name"></span></div>
+        <div id="char-preview"><canvas id="preview3d" title="Arrastra para girar"></canvas><span id="preview-hint">⟲ arrastra para girar</span><span id="preview-name"></span></div>
         <div id="class-cards"></div>
       </div>
       <div id="sex-select" class="sex-row" role="group" aria-label="Sexo del personaje">
@@ -66,6 +70,7 @@
           <div class="hbtn" id="btn-char" data-hud="char" title="Personaje (C)">👤<kbd>C</kbd></div>
           <div class="hbtn" data-hud="inv" title="Inventario (I)">🎒<kbd>I</kbd></div>
           <div class="hbtn" data-hud="guide" title="Guía (H)">❔<kbd>H</kbd></div>
+          <div class="hbtn" data-hud="opts" title="Opciones (O)">⚙️<kbd>O</kbd></div>
           <button type="button" class="hbtn hbtn-menu" id="btn-menu" data-hud="menu" title="Cambiar de personaje" aria-label="Cambiar de personaje">🚪</button>
         </div>
         <div class="exp"><div id="exp-fill"></div><span id="exp-txt"></span></div>
@@ -105,6 +110,37 @@
     <div class="ph-title">Elina la Guía<button data-close="guide">✕</button></div>
     <div id="guide-body"></div>
   </div>
+
+  <div id="panel-opts" class="panel panel-top hidden" style="left:50%;top:50px;transform:translateX(-50%)">
+    <div class="ph-title">Opciones<button data-close="opts">✕</button></div>
+    <div id="opts-body"><p class="opt-note">Cargando motor 3D…</p></div>
+  </div>
+
+  <div id="panel-credits" class="panel panel-top hidden" style="left:50%;top:50px;transform:translateX(-50%);max-width:560px">
+    <div class="ph-title">Créditos y licencias<button data-close="credits">✕</button></div>
+    <div id="credits-body" class="credits-body">
+      <p><b>Alas de Eternia</b> · juego original de duangeljesusp. Código, ciudad, árboles, efectos y monstruos: propios.</p>
+      <h4>Personajes</h4>
+      <ul>
+        <li>Caballero, Caballera, Mago, Druida, Arquero encapuchado y Elfa: <a href="https://grab3d.com/models/characters/" target="_blank" rel="noopener">Grab3D</a> — CC0 1.0 (la elfa, recoloreada y con tiara y alas de hada propias).</li>
+        <li>Lira la Mercader: "Lady Knight" by <a href="https://vinish.dev/free-3d-models/knights/" target="_blank" rel="noopener">vinish.dev</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (reducido y optimizado).</li>
+        <li>Morgo el Alquimista: "Arcane Archmage" de <a href="https://stuffin3dcom.itch.io/free-fantasy-rpg-characters-3d" target="_blank" rel="noopener">Stuffin3D</a> — CC0 1.0.</li>
+        <li>Elina la Guía: "Female Elf Warrior" de <a href="https://mint.gg/free-3d-models/female-elf-warrior" target="_blank" rel="noopener">Mint</a> — CC0 1.0.</li>
+      </ul>
+      <h4>Equipo</h4>
+      <ul>
+        <li>Espadas y báculo élficos: <a href="https://polyyai.itch.io/3d-elven-weapons-pack" target="_blank" rel="noopener">3D Elven Weapons Pack</a> de Polyy.AI — CC0 1.0.</li>
+        <li>Alas de plumas: "White Angel Wings" de <a href="https://mint.gg/free-3d-models/white-angel-wings" target="_blank" rel="noopener">Mint</a> — CC0 1.0.</li>
+      </ul>
+      <h4>Mundo</h4>
+      <ul>
+        <li>Texturas, cielo HDRI y objetos: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> — CC0 1.0.</li>
+        <li>Animación de reposo y base de monstruos: Soldier.glb de los ejemplos de three.js (Mixamo).</li>
+        <li>Motor: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT).</li>
+      </ul>
+    </div>
+  </div>
+  <div id="fps" class="hidden"></div>
 
   <div id="death" class="hidden"><div><h2>Has caído</h2><p id="death-info"></p></div></div>
   <div id="tooltip" class="hidden"></div>

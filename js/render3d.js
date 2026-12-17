@@ -15,6 +15,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ASSETS, loadAllAssets, loadBytes, parseGLB } from './assets3d.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { WIND, pbr, plain, buildCity3D, buildTrees, buildGrass, instProp, terrainMaterial, TERRAIN_SETS } from './world3d.js';
 
 // ---------------- renderer ----------------
@@ -64,10 +66,55 @@ const gradePass = new ShaderPass({
 });
 composer.addPass(gradePass);
 
-addEventListener('resize', () => {
+// Suavizado FXAA (cuando no hay MSAA, p. ej. GPU por software) y oclusión ambiental GTAO opcional (Ultra)
+const fxaaPass = new ShaderPass(FXAAShader); fxaaPass.enabled = false; composer.addPass(fxaaPass);
+let aoPass = null;
+
+// ---------------- opciones de calidad (aplicadas en vivo) ----------------
+const QUAL_PRESETS = {
+  baja: { res: 0.6, shadows: 'off', post: false, view: 0.75, ao: false },
+  media: { res: 0.8, shadows: 'baja', post: true, view: 0.9, ao: false },
+  alta: { res: 1, shadows: 'alta', post: true, view: 1, ao: false },
+  ultra: { res: 1, shadows: 'alta', post: true, view: 1.3, ao: true }
+};
+const QUAL = { preset: isSoftwareGl ? 'baja' : 'alta', ...QUAL_PRESETS[isSoftwareGl ? 'baja' : 'alta'], fps: false };
+function sizeAll() {
+  const base = isSoftwareGl ? 1 : Math.min(devicePixelRatio || 1, QUAL.preset === 'ultra' ? 2 : 1.75);
+  const pr = Math.max(0.3, base * QUAL.res);
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  fxaaPass.material.uniforms.resolution.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-});
+}
+function applyView() {
+  if (!scene.fog || !theme || !T3[theme]) return;
+  const c = T3[theme]; scene.fog.near = c.near * QUAL.view; scene.fog.far = c.far * QUAL.view;
+  camera.far = Math.max(150, c.far * QUAL.view * 1.6); camera.updateProjectionMatrix();
+}
+function applyOptions(o = {}) {
+  Object.assign(QUAL, o);
+  sizeAll();
+  const sh = QUAL.shadows !== 'off';
+  if (renderer.shadowMap.enabled !== sh) {
+    renderer.shadowMap.enabled = sh;
+    scene.traverse(c => { if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => { m.needsUpdate = true; }); });
+  }
+  sun.castShadow = sh;
+  const ms = QUAL.shadows === 'alta' ? (QUAL.preset === 'ultra' && !swGpu ? 4096 : swGpu ? 2048 : 3072) : 1024;
+  if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  // sombras más nítidas en Alta/Ultra: el encuadre de la luz se ajusta alrededor del jugador
+  const ext = QUAL.shadows === 'alta' ? 17 : 22;
+  Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext }); sun.shadow.camera.updateProjectionMatrix();
+  fxaaPass.enabled = QUAL.post && (swGpu || QUAL.res < 0.85);
+  if (QUAL.ao && QUAL.post && !aoPass) {
+    try { aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight); aoPass.blendIntensity = 0.85; aoPass.updateGtaoMaterial({ radius: 0.6, distanceFallOff: 1, thickness: 1 }); composer.insertPass(aoPass, 1); }
+    catch (e) { console.warn('GTAO', e); aoPass = null; }
+  }
+  if (aoPass) aoPass.enabled = QUAL.ao && QUAL.post;
+  applyView();
+  const f = document.getElementById('fps'); if (f) f.classList.toggle('hidden', !QUAL.fps);
+}
+addEventListener('resize', sizeAll);
 
 // ---------------- luces ----------------
 const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x4d3c2b, 0.78); scene.add(hemi);
@@ -2800,7 +2847,7 @@ function buildMap(m) {
   world = new THREE.Group(); scene.add(world);
   cur = m; theme = m.def.theme; npcs = []; portals = [];
   const c = T3[theme];
-  scene.fog = new THREE.Fog(c.fog, c.near, c.far); scene.background = new THREE.Color(c.fog);
+  scene.fog = new THREE.Fog(c.fog, c.near, c.far); scene.background = new THREE.Color(c.fog); applyView();
   scene.environment = envFor(theme); scene.environmentIntensity = c.env;
   hemi.color.set(c.hs); hemi.groundColor.set(c.hg); hemi.intensity = c.hi;
   sun.color.set(c.sunC); sun.intensity = c.sunI;
@@ -3296,8 +3343,8 @@ function render(dt) {
   updParticles(dt, T);
   updCamera(dt);
   updOcclusion();
-  if (isSoftwareGl) renderer.render(scene, camera);
-  else composer.render();
+  if (QUAL.post) composer.render(); else renderer.render(scene, camera);
+  fpsTick();
 }
 
 function afterDraw(cb) {
@@ -3311,6 +3358,72 @@ function afterDraw(cb) {
     else { if (sync) gl.deleteSync(sync); setTimeout(cb, 80); }
   };
   setTimeout(poll, 5);
+}
+
+// contador de FPS (opcional)
+const FPS = { n: 0, t0: performance.now(), el: null };
+function fpsTick() {
+  if (!QUAL.fps) return;
+  FPS.n++; const now = performance.now();
+  if (now - FPS.t0 >= 500) {
+    FPS.el = FPS.el || document.getElementById('fps');
+    if (FPS.el) { const f = FPS.n * 1000 / (now - FPS.t0); FPS.el.textContent = (f < 10 ? f.toFixed(1) : Math.round(f)) + ' FPS · ' + Math.round(renderer.getPixelRatio() * innerWidth) + '×' + Math.round(renderer.getPixelRatio() * innerHeight); }
+    FPS.n = 0; FPS.t0 = now;
+  }
+}
+
+// ---------------- vista previa 3D del personaje en el menú ----------------
+const PV = { r: null, scene: null, cam: null, Hm: null, sel: '', yaw: 0.5, drag: null, idleT: 0, last: performance.now(), bound: null };
+function previewSetup(cv) {
+  PV.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  PV.r.outputColorSpace = THREE.SRGBColorSpace; PV.r.toneMapping = THREE.ACESFilmicToneMapping; PV.r.toneMappingExposure = 1.1;
+  PV.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  PV.scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(PV.r); PV.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; PV.scene.environmentIntensity = 0.75; pm.dispose();
+  PV.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3024, 0.9));
+  const key = new THREE.DirectionalLight(0xfff0d8, 2.6); key.position.set(2.5, 4, 3.5); PV.scene.add(key);
+  const rim = new THREE.DirectionalLight(0x8fc0ff, 1.4); rim.position.set(-3, 2.5, -3); PV.scene.add(rim);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.95, 48), new THREE.MeshStandardMaterial({ color: 0x2a3a30, roughness: 0.9, transparent: true, opacity: 0.85 }));
+  disc.rotation.x = -Math.PI / 2; PV.scene.add(disc);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 0.97, 64), new THREE.MeshBasicMaterial({ color: 0xffcc80, transparent: true, opacity: 0.55 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.003; PV.scene.add(ring);
+  PV.cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
+  if (!PV.bound) {
+    PV.bound = true;
+    cv.style.touchAction = 'none'; cv.style.cursor = 'grab';
+    cv.addEventListener('pointerdown', e => { PV.drag = { x: e.clientX, yaw: PV.yaw }; PV.idleT = 0; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
+    cv.addEventListener('pointermove', e => { if (PV.drag) { PV.yaw = PV.drag.yaw + (e.clientX - PV.drag.x) * 0.012; PV.idleT = 0; } });
+    const up = () => { PV.drag = null; cv.style.cursor = 'grab'; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  }
+}
+function previewDispose() {
+  if (PV.Hm) { PV.scene.remove(PV.Hm.root); PV.Hm = null; }
+  if (PV.r) { PV.r.dispose(); PV.r.forceContextLoss(); PV.r = null; }
+  PV.sel = '';
+}
+function previewLoop() {
+  const now = performance.now(), dt = Math.min(0.05, (now - PV.last) / 1000); PV.last = now;
+  const cv = document.getElementById('preview3d'), menu = document.getElementById('menu');
+  const show = cv && menu && !menu.classList.contains('hidden') && cv.offsetWidth > 20;
+  if (!show) { if (PV.r) previewDispose(); setTimeout(previewLoop, 250); return; }
+  if (!PV.r) previewSetup(cv);
+  const sel = window.__menuSel || { cls: 'caballero', sex: 'm' }, key = sel.cls + '|' + sel.sex;
+  if (key !== PV.sel && CLASSES[sel.cls]) {
+    if (PV.Hm) { PV.scene.remove(PV.Hm.root); }
+    const wt = { caballero: 'espada', hechicero: 'baculo', arquera: 'arco' }[sel.cls];
+    PV.Hm = buildChar({ ...CLS3[sel.cls], cls: sel.cls, sex: sel.sex, weapon: { wtype: wt, tier: 1, lvl: 0 } });
+    PV.Hm.root.traverse(c => { if (c.isMesh) c.castShadow = false; });
+    PV.scene.add(PV.Hm.root); PV.sel = key; PV.idleT = 0; PV.yaw = 0.35;
+  }
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * PV.r.getPixelRatio()) || cv.height !== Math.round(h * PV.r.getPixelRatio())) { PV.r.setSize(w, h, false); PV.cam.aspect = w / h; PV.cam.updateProjectionMatrix(); }
+  PV.idleT += dt; if (!PV.drag && PV.idleT > 2.5) PV.yaw += dt * 0.45;
+  if (PV.Hm) { PV.Hm.root.rotation.y = PV.yaw; animAny(PV.Hm, { moving: false, walk: 0, atk: 0 }, dt, now / 1000); }
+  const fitH = 2.25, d = fitH / 2 / Math.tan(THREE.MathUtils.degToRad(PV.cam.fov / 2)) * Math.max(1, 0.75 / PV.cam.aspect);
+  PV.cam.position.set(0, 1.05, d); PV.cam.lookAt(0, 0.98, 0);
+  PV.r.render(PV.scene, PV.cam);
+  requestAnimationFrame(previewLoop);
 }
 
 // ---------------- proyección para la capa 2D ----------------
@@ -3333,11 +3446,17 @@ const R3api = {
   rotate(d) { camS.yaw += d; }
 };
 R3api.GRIP = GRIP; R3api.MODELS = MODELS; R3api.dbg = () => ({ petHm, player });
+R3api.applyOptions = applyOptions; R3api.qual = QUAL; R3api.QUAL_PRESETS = QUAL_PRESETS;
 R3api.cam = camS; R3api.ASSETS = ASSETS; R3api.THREE = THREE; R3api.renderer = renderer; R3api.scene = scene;
 Promise.all([
   loadModels().catch(e => console.error('modelos', e)),
   loadAllAssets().then(onAssetsReady).catch(e => console.error('recursos', e))
 ]).finally(() => {
   window.R3 = R3api;
+  // opciones guardadas (si las hay) o calidad por defecto según la GPU
+  const saved = window.GameOpts ? window.GameOpts.load() : null;
+  applyOptions(saved || {});
+  if (window.GameOpts) window.GameOpts.attach(QUAL, QUAL_PRESETS);
+  previewLoop();
   const ld = document.getElementById('loading'); if (ld) ld.classList.add('hidden');
 });

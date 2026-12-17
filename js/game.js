@@ -956,7 +956,7 @@ addEventListener('mousemove', e => {
 });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
-  if (G.state === 'menu' || e.target.tagName === 'INPUT') return;
+  if (G.state === 'menu' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   const k = e.key.toLowerCase();
   if (k === 'w' || k === 'a' || k === 's' || k === 'd') G.keys[k] = true;
   else if (k === 'q') usePotion('hp');
@@ -965,6 +965,7 @@ addEventListener('keydown', e => {
   else if (k === 'c') UI.toggle('char');
   else if (k === 'i' || k === 'v') UI.toggle('inv');
   else if (k === 'h') UI.toggle('guide');
+  else if (k === 'o') UI.toggle('opts');
   else if (k === 'm') { Sfx.muted = !Sfx.muted; UI.msg(Sfx.muted ? 'Sonido desactivado.' : 'Sonido activado.', 'info'); }
   else if (k === ' ') { pickNearest(); e.preventDefault(); }
   else if (k === 'arrowleft') G.rot = -1;

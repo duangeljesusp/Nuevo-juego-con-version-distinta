@@ -3,6 +3,56 @@
 //  Alas de Eternia - interfaz (HUD, paneles, menú)
 // ============================================================
 
+
+// ============================================================
+//  Opciones gráficas (se guardan en localStorage si está disponible)
+// ============================================================
+const OPT_KEY = 'alas_de_eternia_opciones_v1';
+const GameOpts = {
+  q: null, presets: null,
+  load() {
+    try { const j = JSON.parse(localStorage.getItem(OPT_KEY) || 'null'); return j && typeof j === 'object' ? j : null; }
+    catch (e) { return null; }
+  },
+  save() {
+    if (!this.q) return;
+    const { preset, res, shadows, post, view, ao, fps } = this.q;
+    try { localStorage.setItem(OPT_KEY, JSON.stringify({ preset, res, shadows, post, view, ao, fps })); } catch (e) { /* sin almacenamiento (iframe/Page): solo esta sesión */ }
+  },
+  attach(q, presets) { this.q = q; this.presets = presets; this.render(); },
+  set(patch) {
+    if (!window.R3 || !this.q) return;
+    if (patch.preset && patch.preset !== 'custom' && this.presets[patch.preset]) patch = { ...this.presets[patch.preset], preset: patch.preset };
+    else if (!('preset' in patch) && !('fps' in patch)) patch.preset = 'custom';
+    R3.applyOptions(patch); this.save(); this.render();
+  },
+  render() {
+    const el = document.getElementById('opts-body'); if (!el || !this.q) return;
+    const q = this.q, sel = (v, opts) => opts.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('');
+    el.innerHTML = `
+      <label class="opt"><span>Calidad</span><select data-opt="preset">${sel(q.preset, [['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', 'Ultra'], ['custom', 'Personalizada']])}</select></label>
+      <label class="opt"><span>Resolución <b>${Math.round(q.res * 100)}%</b></span><input type="range" min="50" max="100" step="5" value="${Math.round(q.res * 100)}" data-opt="res"></label>
+      <label class="opt"><span>Sombras</span><select data-opt="shadows">${sel(q.shadows, [['off', 'Desactivadas'], ['baja', 'Bajas'], ['alta', 'Altas (suaves)']])}</select></label>
+      <label class="opt"><span>Postprocesado (bloom, color, suavizado)</span><input type="checkbox" data-opt="post"${q.post ? ' checked' : ''}></label>
+      <label class="opt"><span>Oclusión ambiental (SSAO)</span><input type="checkbox" data-opt="ao"${q.ao ? ' checked' : ''}${q.post ? '' : ' disabled'}></label>
+      <label class="opt"><span>Distancia de visión <b>${Math.round(q.view * 100)}%</b></span><input type="range" min="60" max="150" step="5" value="${Math.round(q.view * 100)}" data-opt="view"></label>
+      <label class="opt"><span>Mostrar FPS</span><input type="checkbox" data-opt="fps"${q.fps ? ' checked' : ''}></label>
+      <p class="opt-note">Los cambios se aplican al instante. Baja la resolución o las sombras si el juego va lento.</p>`;
+  },
+  bind() {
+    const el = document.getElementById('opts-body'); if (!el) return;
+    const on = e => {
+      const t = e.target, k = t.dataset && t.dataset.opt; if (!k) return;
+      let v = t.type === 'checkbox' ? t.checked : t.value;
+      if (k === 'res' || k === 'view') { v = +v / 100; if (e.type === 'input') { const b = t.parentElement.querySelector('b'); if (b) b.textContent = Math.round(v * 100) + '%'; } }
+      if (e.type === 'input' && t.type === 'range') { if (window.R3) R3.applyOptions({ [k]: v, preset: 'custom' }); return; }
+      this.set({ [k]: v });
+    };
+    el.addEventListener('change', on); el.addEventListener('input', on);
+  }
+};
+window.GameOpts = GameOpts;
+
 const UI = {
   dirty: true,
   open: {},
@@ -30,7 +80,7 @@ const UI = {
     this.dirty = true;
   },
   toggle(id) { this.open[id] ? this.closePanel(id) : this.openPanel(id); },
-  closeAll() { for (const id of ['char', 'inv', 'shop', 'forge', 'guide']) this.closePanel(id); },
+  closeAll() { for (const id of ['char', 'inv', 'shop', 'forge', 'guide', 'opts', 'credits']) this.closePanel(id); },
 
   // ---------- refresco por frame ----------
   tick() {
@@ -370,6 +420,9 @@ const UI = {
     };
     syncSexUI(); syncPreview();
     this.renderRoster();
+    GameOpts.bind();
+    const bo = $('#btn-opts-menu'); if (bo) bo.onclick = () => { Sfx.init(); this.toggle('opts'); };
+    const bc = $('#btn-credits'); if (bc) bc.onclick = () => { Sfx.init(); this.toggle('credits'); };
 
     const delBox = $('#delete-confirm'), delMsg = $('#delete-msg');
     const clearDelete = () => { this._pendingDeleteId = null; if (delBox) delBox.classList.add('hidden'); };

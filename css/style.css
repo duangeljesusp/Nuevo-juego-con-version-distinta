@@ -221,3 +221,23 @@ button.big:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5)
 #gemcursor { position: fixed; z-index: 90; pointer-events: none; background: rgba(0, 0, 0, 0.8); padding: 4px 8px; border-radius: 4px; font-size: 12px; color: #ffe0b2; }
 
 @media (max-width: 760px) { .roster-grid { grid-template-columns: repeat(2, 1fr); } #class-cards { grid-template-columns: 1fr; } .create-row { flex-direction: column; } #char-preview { flex-basis: 240px; } .exp { width: 260px; } #log { width: 90vw; } }
+
+/* ---------- v0.5: opciones, créditos, vista previa ---------- */
+.menu-tools { display: flex; gap: 8px; justify-content: center; margin: -6px 0 12px; }
+.menu-tools button { background: rgba(20, 18, 30, 0.9); border: 1px solid #4a3f5c; color: #e8e0d0; border-radius: 8px; padding: 5px 12px; font-size: 13px; }
+.menu-tools button:hover { border-color: #ffb74d; color: #ffe0b2; }
+.panel.panel-top { z-index: 60; min-width: 340px; }
+#opts-body { display: flex; flex-direction: column; gap: 9px; min-width: 330px; }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 13px; color: #e0d6c6; }
+.opt b { color: #ffcc80; font-weight: 600; }
+.opt select { background: #120f0b; color: #ffe0b2; border: 1px solid #6b5a3e; border-radius: 6px; padding: 4px 6px; font-size: 13px; }
+.opt input[type=range] { width: 150px; accent-color: #ffb74d; }
+.opt input[type=checkbox] { width: 18px; height: 18px; accent-color: #ffb74d; }
+.opt-note { font-size: 11.5px; color: #a1887f; line-height: 1.4; }
+.credits-body { font-size: 12.5px; line-height: 1.5; color: #d8cfc0; }
+.credits-body h4 { font-family: Georgia, serif; color: #ffcc80; margin: 10px 0 4px; font-size: 14px; }
+.credits-body ul { padding-left: 18px; }
+.credits-body a { color: #90caf9; }
+#fps { position: fixed; top: 8px; right: 10px; z-index: 30; font: 600 12px/1 monospace; color: #b9f6ca; background: rgba(0, 0, 0, 0.55); padding: 4px 7px; border-radius: 5px; pointer-events: none; }
+#preview-hint { position: absolute; top: 6px; left: 0; right: 0; font-size: 10.5px; color: rgba(255, 224, 178, 0.6); pointer-events: none; }
+#char-preview { flex-basis: 230px; min-height: 290px; }
