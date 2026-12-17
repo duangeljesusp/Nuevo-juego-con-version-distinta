@@ -39,3 +39,9 @@ Evento de oleadas, más habilidades, resets, mascotas, modelos/armaduras propios
 - Opciones (⚙️ o tecla O): calidad, escala de resolución 50-100%, sombras, postprocesado, SSAO, distancia, FPS; localStorage con try/catch.
 - Selección de personaje con vista previa 3D giratoria (#preview3d). Pantalla 📜 Créditos (Vinish es CC BY 4.0: mantener el crédito).
 - Ciudad: solo NPC vendedores.
+
+## v0.5.1 (2026-12-17): brazos y armas fuera del cuerpo
+- Causa: el Idle de los héroes (assets/chars, Grab3D en A-pose) se retargeteaba desde Soldier.glb (T-pose, otros ejes) y además se "relajaban" los brazos 0.5-0.7 rad: el brazo pasaba de la vertical y se metía en el torso, y el arma quedaba dentro del cuerpo.
+- Ahora `proceduralIdle()` (render3d.js) crea el Idle sobre la pose de reposo propia de cada modelo: brazo a `HERO_POSE[k].arm` rad de la vertical, codo flexionado, palmas hacia los muslos, respiración y balanceo leve. Walk/Run siguen siendo los clips propios de cada modelo. Soldier solo se usa para monstruos y los modelos legacy.
+- `aimWeapon()` toma la dirección del arma en espacio del personaje y se llama cada fotograma en los héroes (antes del golpe), así la espada no cruza el torso al correr y el báculo/arco quedan verticales a un lado.
+- Pruebas visuales: work/shoot.mjs (+ `el` para capturar un elemento, `DSF`), `R3.PV` expone la vista previa para fijar el giro.
