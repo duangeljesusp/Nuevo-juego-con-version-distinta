@@ -43,9 +43,7 @@ const UI = {
     const need = expNeed(p.level);
     $('#exp-fill').style.width = (p.level >= MAX_LEVEL ? 100 : p.exp / need * 100) + '%';
     $('#exp-txt').textContent = `Nivel ${p.level} · EXP ${Math.floor(p.exp).toLocaleString('es')} / ${need.toLocaleString('es')} (${(p.exp / need * 100).toFixed(1)}%)`;
-    const s = CLASSES[p.cls].skill, cdK = clamp(p.skillCd / s.cd, 0, 1);
-    $('#skill-cd').style.height = (cdK * 100) + '%';
-    $('#skill-btn').classList.toggle('nomana', p.mp < s.mana);
+    this.tickSkills(p);
     const hpPot = p.inv.find(o => o.kind === 'potion' && o.pot === 'hp'), mpPot = p.inv.find(o => o.kind === 'potion' && o.pot === 'mp');
     $('#pot-hp-n').textContent = hpPot ? hpPot.qty : 0;
     $('#pot-mp-n').textContent = mpPot ? mpPot.qty : 0;
@@ -54,6 +52,27 @@ const UI = {
     if (this.dirty) { this.dirty = false; this.renderPanels(); }
     $('#gemcursor').classList.toggle('hidden', !G.selGem);
     if (G.selGem) $('#gemcursor').innerHTML = `${itemIconHTML(G.selGem)} ${GEMS[G.selGem.gem].name}: clic en un objeto`;
+  },
+  // barra de poderes (teclas 1-6, clic derecho = seleccionado)
+  tickSkills(p) {
+    const bar = $('#skillbar'); if (!bar) return;
+    const list = CLASS_SKILLS[p.cls] || [], sig = p.cls + '|' + p.level + '|' + (p.selSkill || 0);
+    if (bar._sig !== sig) {
+      bar._sig = sig;
+      bar.innerHTML = list.map((s, i) => {
+        const lock = p.level < s.lvl;
+        return `<div class="sk ${lock ? 'lock' : ''} ${(p.selSkill || 0) === i ? 'sel' : ''}" data-skill="${i}" style="--sc:${s.color}"
+          title="${s.name} · nivel ${s.lvl} · ${s.mana} maná · ${s.cd} s\n${s.desc}${lock ? '\n(Se desbloquea a nivel ' + s.lvl + ')' : ''}">
+          <span class="ic">${s.icon}</span><div class="cd"></div><kbd>${i + 1}</kbd>${lock ? `<small>${s.lvl}</small>` : ''}</div>`;
+      }).join('');
+      bar._els = [...bar.children];
+    }
+    list.forEach((s, i) => {
+      const el = bar._els[i]; if (!el) return;
+      const cd = (p.cds && p.cds[i]) || 0;
+      el.firstElementChild.nextElementSibling.style.height = (clamp(cd / s.cd, 0, 1) * 100) + '%';
+      el.classList.toggle('nomana', p.mp < s.mana);
+    });
   },
   moveFloat(e) {
     const gc = $('#gemcursor'); gc.style.left = (e.clientX + 16) + 'px'; gc.style.top = (e.clientY + 16) + 'px';
@@ -117,7 +136,16 @@ const UI = {
       <div><span>Ataques/seg</span><b>${(1 / ST.atkDelay).toFixed(2)}</b></div>
       <div><span>Absorción</span><b>${Math.round(ST.absorb * 100)}%</b></div>
       <div><span>Zen</span><b>${p.zen.toLocaleString('es')}</b></div>
-      <div><span>Habilidad</span><b>${c.skill.name}</b></div></div>`;
+      <div><span>Poder (clic der.)</span><b>${(CLASS_SKILLS[p.cls][p.selSkill || 0] || c.skill).name}</b></div></div>`;
+    const bf = p.buffs || {}, act = Object.keys(bf).filter(k => bf[k] > 0);
+    h += `<div class="sk-list"><h4>Poderes${act.length ? ' · activos: ' + act.length : ''}</h4>`;
+    (CLASS_SKILLS[p.cls] || []).forEach((s, i) => {
+      const lock = p.level < s.lvl;
+      h += `<div class="sk-row ${lock ? 'lock' : ''} ${(p.selSkill || 0) === i ? 'sel' : ''}" data-skill="${i}">
+        <span class="si">${s.icon}</span><div><b>${i + 1}. ${s.name}</b> <span class="meta">· Nv ${s.lvl} · ${s.mana} maná · ${s.cd} s${lock ? ' · 🔒' : ''}</span>
+        <p>${s.desc}</p></div></div>`;
+    });
+    h += `</div>`;
     b.innerHTML = h;
   },
 
@@ -256,7 +284,7 @@ const UI = {
       <h4>Controles</h4>
       <div class="keys">
         <div><kbd>WASD</kbd> o <kbd>Clic izq.</kbd> moverse · clic izq. atacar · recoger · hablar</div>
-        <div><kbd>Clic der.</kbd> o <kbd>1</kbd> habilidad especial (${CLASSES[p.cls].skill.name})</div>
+        <div><kbd>1</kbd>–<kbd>6</kbd> lanzan tus poderes · <kbd>Clic der.</kbd> lanza el poder seleccionado (clic en la barra para elegirlo). Se desbloquean al subir de nivel (ver <kbd>C</kbd>).</div>
         <div><kbd>Q</kbd> poción roja · <kbd>E</kbd> poción azul · <kbd>Espacio</kbd> recoger lo más cercano</div>
         <div><kbd>←</kbd> / <kbd>→</kbd> o botón central: girar cámara · <kbd>C</kbd> personaje · <kbd>I</kbd> inventario · <kbd>H</kbd> guía · <kbd>M</kbd> sonido · <kbd>Esc</kbd> cerrar</div>
       </div>
@@ -330,13 +358,17 @@ const UI = {
     cards.innerHTML = Object.entries(CLASSES).map(([k, c]) => `
       <div class="ccard ${k === chosen ? 'sel' : ''}" data-cls="${k}" style="--cc:${c.color}">
         <div class="cicon">${c.icon}</div><b>${c.name}</b><p>${c.desc}</p>
-        <small>Stat principal: ${c.main}<br>Habilidad: ${c.skill.name}</small></div>`).join('');
+        <small>Stat principal: ${c.main}<br>Poderes: ${CLASS_SKILLS[k].slice(0, 3).map(x => x.name).join(', ')}…</small></div>`).join('');
+    const syncPreview = () => {
+      window.__menuSel = { cls: chosen, sex: chosenSex };
+      const pn = $('#preview-name'); if (pn) pn.textContent = `${CLASSES[chosen].name} · ${chosenSex === 'f' ? 'Mujer' : 'Hombre'}`;
+    };
     const sexRow = $('#sex-select');
     const syncSexUI = () => {
       if (!sexRow) return;
       sexRow.querySelectorAll('.sex-btn').forEach(b => b.classList.toggle('sel', b.dataset.sex === chosenSex));
     };
-    syncSexUI();
+    syncSexUI(); syncPreview();
     this.renderRoster();
 
     const delBox = $('#delete-confirm'), delMsg = $('#delete-msg');
@@ -346,14 +378,14 @@ const UI = {
       const c = e.target.closest('.ccard'); if (!c) return;
       chosen = c.dataset.cls; cards.querySelectorAll('.ccard').forEach(x => x.classList.toggle('sel', x === c));
       chosenSex = chosen === 'arquera' ? 'f' : 'm';
-      syncSexUI();
+      syncSexUI(); syncPreview();
       $('#name-err').textContent = ''; clearDelete(); Sfx.init(); Sfx.play('click');
     });
     if (sexRow) {
       sexRow.addEventListener('click', e => {
         const b = e.target.closest('.sex-btn'); if (!b) return;
         chosenSex = b.dataset.sex === 'f' ? 'f' : 'm';
-        syncSexUI();
+        syncSexUI(); syncPreview();
         clearDelete(); Sfx.init(); Sfx.play('click');
       });
     }
@@ -424,6 +456,8 @@ const UI = {
       const slot = t.closest('.slot');
       if (slot && slot._item && slot.closest('#panel-inv')) { this.clickInvItem(slot._item, slot.dataset.eq); $('#tooltip').classList.add('hidden'); return; }
       if (slot && slot.closest('#forge-slot') && G.forgeSel) { G.forgeSel = null; this.dirty = true; return; }
+      const sk = t.closest('[data-skill]');
+      if (sk && G.p) { selectSkill(+sk.dataset.skill); return; }
       const hb = t.closest('[data-hud]');
       if (hb) {
         const a = hb.dataset.hud;

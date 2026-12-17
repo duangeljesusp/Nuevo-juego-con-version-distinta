@@ -2487,36 +2487,8 @@ function attachShield(Hm) {
   Hm.foreL.add(g);
 }
 function spawnTownsfolk(m) {
+  // v0.5: la ciudad solo muestra los NPC funcionales (tienda, forja, guía); sin habitantes ni guardias decorativos
   folk = [];
-  if (!m.city || !MODELS.male) return;
-  const rnd = mulberry32(hashStr('gente' + m.id)), n = m.n, cells = [];
-  for (let y = 3; y < n - 3; y++) for (let x = 3; x < n - 3; x++) {
-    const t = m.tiles[y * n + x]; if (t !== 2) continue;
-    if (Math.hypot(x + 0.5 - 20.5, y + 0.5 - 20.5) < 2.8) continue;
-    cells.push([x + 0.5, y + 0.5]);
-  }
-  const pick = () => { const c = cells[Math.floor(rnd() * cells.length)]; return { x: c[0] + (rnd() - 0.5) * 0.6, y: c[1] + (rnd() - 0.5) * 0.6 }; };
-  // grupos que conversan junto al mercado y la fuente (quietos)
-  const spots = [[12.6, 15.2, 0.9], [12.8, 22.6, 2.2], [24.2, 17.4, -2.2], [16.8, 25.4, 0.4]];
-  let si = 0;
-  TOWNSFOLK.forEach((d, i) => {
-    const Hm = buildChar({ human: true, cls: 'aldeano', skin: [0xe0b08a, 0xc68e64, 0xf0c8a8, 0x9a6a48][i % 4], ...d });
-    let p;
-    if (d.walk) p = pick(); else { const s = spots[si++ % spots.length]; p = { x: s[0], y: s[1], ry: s[2] }; }
-    Hm.root.position.set(p.x, H(p.x, p.y), p.y); Hm.root.rotation.y = p.ry ?? rnd() * 6.28;
-    world.add(Hm.root);
-    folk.push({ Hm, x: p.x, y: p.y, walk: d.walk, tgt: d.walk ? pick() : null, wait: rnd() * 3, pick, sp: 0.95 + rnd() * 0.3 });
-  });
-  // guardias con armadura, espada y escudo a ambos lados de cada puerta
-  const lo = m.city.wall.lo, hi = m.city.wall.hi;
-  const posts = [[18.3, lo + 1.6, 0], [22.7, lo + 1.6, 0], [18.3, hi - 0.6, Math.PI], [22.7, hi - 0.6, Math.PI], [hi - 0.6, 18.3, -Math.PI / 2], [hi - 0.6, 22.7, -Math.PI / 2]];
-  const arm = { kind: 'armor', cls: 'caballero', tier: 3, lvl: 0 }, helm = { kind: 'helm', cls: 'caballero', tier: 3, lvl: 0 }, boots = { kind: 'boots', cls: 'caballero', tier: 3, lvl: 0 };
-  for (const [x, y, ry] of posts) {
-    const Hm = buildChar({ human: true, sex: 'm', cls: 'caballero', armor: arm, helm, boots, gloves: true, top: 0x5a1e1a, weapon: { wtype: 'espada', tier: 2, lvl: 0 } });
-    attachShield(Hm);
-    Hm.root.position.set(x, H(x, y), y); Hm.root.rotation.y = ry;
-    world.add(Hm.root); folk.push({ Hm, x, y, walk: false });
-  }
 }
 function updTownsfolk(dt, t) {
   for (const f of folk) {
@@ -2644,47 +2616,353 @@ function makeDrop(d) {
   }
   return g;
 }
+// ---------------- efectos de poderes (v0.5) ----------------
+// Luces de efectos en un grupo fijo (no se añaden/quitan luces: evita recompilar todos los shaders)
+const FX_LIGHTS = [];
+for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); l.userData.busy = false; scene.add(l); FX_LIGHTS.push(l); }
+function takeLight(col) { const l = FX_LIGHTS.find(x => !x.userData.busy); if (!l) return null; l.userData.busy = true; l.color.set(col); return l; }
+function freeLight(l) { if (l) { l.userData.busy = false; l.intensity = 0; } }
+const SPARK_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function sparkMat(col, size, op = 1) {
+  return new THREE.PointsMaterial({ color: col, size, map: SPARK_TEX, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending });
+}
+// nube de partículas balísticas: init(i) -> [x,y,z, vx,vy,vz]
+function burst(parent, n, col, size, init, grav = 0) {
+  const pos = new Float32Array(n * 3), p0 = new Float32Array(n * 3), vel = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const v = init(i); for (let k = 0; k < 3; k++) { p0[i * 3 + k] = pos[i * 3 + k] = v[k]; vel[i * 3 + k] = v[k + 3]; } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(g, sparkMat(col, size)); pts.frustumCulled = false; pts.userData = { p0, vel, grav };
+  parent.add(pts); return pts;
+}
+function stepBurst(pts, t, op) {
+  const a = pts.geometry.attributes.position, { p0, vel, grav } = pts.userData;
+  for (let i = 0; i < a.count; i++) {
+    a.array[i * 3] = p0[i * 3] + vel[i * 3] * t;
+    a.array[i * 3 + 1] = p0[i * 3 + 1] + vel[i * 3 + 1] * t - 0.5 * grav * t * t;
+    a.array[i * 3 + 2] = p0[i * 3 + 2] + vel[i * 3 + 2] * t;
+  }
+  a.needsUpdate = true; if (op != null) pts.material.opacity = op;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+function ringFlat(r0, r1, col, op, seg = 48) { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, seg), glowMat(col, op)); m.rotation.x = -Math.PI / 2; return m; }
+function arcFlat(r0, r1, a0, len, col, op) {
+  const g = new THREE.RingGeometry(r0, r1, 40, 1, a0, len); g.rotateX(-Math.PI / 2);
+  return new THREE.Mesh(g, glowMat(col, op));
+}
+const ICE_MAT = () => new THREE.MeshPhysicalMaterial({ color: 0xbfeeff, emissive: 0x3fb8ff, emissiveIntensity: 0.6, roughness: 0.08, metalness: 0, transmission: 0.55, thickness: 0.4, transparent: true, opacity: 0.9, ior: 1.31 });
+
 function makeProj(pr) {
   const g = new THREE.Group();
-  if (pr.kind === 'arrow') {
-    const s = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.65, 6), M(0x8d6e63, { r: 0.7 }), 0, 0, 0, g, false); s.rotation.x = Math.PI / 2;
-    const tp = mesh(new THREE.ConeGeometry(0.03, 0.1, 6), M(pr.col, { e: pr.col, ei: 2.5 }), 0, 0, 0.35, g, false); tp.rotation.x = Math.PI / 2;
-    const trail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.0, 0.9, 6), glowMat(pr.col, 0.5)); trail.rotation.x = Math.PI / 2; trail.position.z = -0.5; g.add(trail);
+  const col = new THREE.Color(pr.col || 0xffffff);
+  if (pr.kind === 'arrow' || pr.kind === 'icearrow' || pr.kind === 'parrow') {
+    const L = pr.kind === 'parrow' ? 0.9 : 0.65;
+    const s = mesh(new THREE.CylinderGeometry(0.012, 0.012, L, 6), M(pr.kind === 'parrow' ? 0xe8fff0 : 0x8d6e63, { r: 0.7, e: pr.kind === 'parrow' ? col : 0x000000, ei: 1.5 }), 0, 0, 0, g, false); s.rotation.x = Math.PI / 2;
+    const tp = pr.kind === 'icearrow'
+      ? mesh(new THREE.OctahedronGeometry(0.07, 0), ICE_MAT(), 0, 0, L / 2 + 0.04, g, false)
+      : mesh(new THREE.ConeGeometry(0.03, 0.1, 6), M(pr.col, { e: pr.col, ei: 2.5 }), 0, 0, L / 2 + 0.03, g, false);
+    tp.rotation.x = Math.PI / 2; if (pr.kind === 'icearrow') tp.scale.set(0.7, 1.6, 0.7);
+    const tl = pr.kind === 'parrow' ? 2.2 : pr.glow || pr.kind === 'icearrow' ? 1.3 : 0.9, tw = pr.kind === 'parrow' ? 0.08 : pr.glow ? 0.045 : 0.02;
+    const trail = new THREE.Mesh(new THREE.CylinderGeometry(tw, 0.0, tl, 8), glowMat(pr.col, pr.kind === 'parrow' ? 0.8 : 0.55)); trail.rotation.x = Math.PI / 2; trail.position.z = -tl / 2; g.add(trail);
+    if (pr.kind !== 'arrow' || pr.glow) { const h = new THREE.Mesh(new THREE.SphereGeometry(pr.kind === 'parrow' ? 0.22 : 0.13, 12, 8), glowMat(pr.col, 0.35)); h.position.z = L / 2; g.add(h); }
+    if (pr.kind === 'parrow') { for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.012, 6, 20), glowMat(pr.col, 0.7)); r.position.z = -0.3 - i * 0.4; g.add(r); } }
+    if (pr.kind === 'icearrow') g.userData.trail = burst(g, 24, 0xbff6ff, 0.12, i => [rnd(-0.05, 0.05), rnd(-0.05, 0.05), -i * 0.05, rnd(-0.3, 0.3), rnd(-0.3, 0.3), 0]);
+  } else if (pr.kind === 'fire') {
+    mesh(new THREE.SphereGeometry(0.16, 16, 12), M(0xffd27a, { e: 0xff8a2a, ei: 4 }), 0, 0, 0, g, false);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), glowMat(pr.col, 0.45)); g.add(h); g.userData.halo = h;
+    for (let i = 1; i <= 4; i++) { const t = new THREE.Mesh(new THREE.SphereGeometry(0.22 - i * 0.04, 10, 8), glowMat(i < 2 ? 0xffb347 : pr.col, 0.5 - i * 0.08)); t.position.z = -i * 0.17; g.add(t); }
+    g.userData.trail = burst(g, 30, 0xffa040, 0.16, i => [rnd(-0.08, 0.08), rnd(-0.08, 0.08), -rnd(0, 0.8), rnd(-0.4, 0.4), rnd(0, 0.6), -rnd(0.5, 2)]);
+    g.userData.light = takeLight(pr.col); g.userData.li = 9;
+  } else if (pr.kind === 'wave') {
+    const wg = new THREE.CylinderGeometry(0.95, 1.05, 1.0, 32, 1, true, -0.85, 1.7); wg.translate(0, 0.5, -0.6);
+    const w1 = new THREE.Mesh(wg, glowMat(pr.col, 0.55)); g.add(w1);
+    const w2 = new THREE.Mesh(wg, glowMat(0xffffff, 0.25)); w2.scale.set(0.9, 0.7, 0.9); g.add(w2);
+    const r = ringFlat(0.2, 1.05, pr.col, 0.35); r.position.y = 0.04; g.add(r);
+    g.userData.w = w1; g.userData.ground = true;
+    g.userData.trail = burst(g, 40, pr.col, 0.18, i => [rnd(-0.9, 0.9), rnd(0, 0.9), rnd(0.1, 0.5), rnd(-0.2, 0.2), rnd(0.4, 1.2), rnd(-1.5, -0.5)]);
+    g.userData.light = takeLight(pr.col); g.userData.li = 8;
   } else {
     mesh(new THREE.SphereGeometry(0.13, 16, 12), M(pr.col, { e: pr.col, ei: 4 }), 0, 0, 0, g, false);
     g.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), glowMat(pr.col, 0.25)));
   }
+  if (g.userData.light) g.userData.onRemove = () => freeLight(g.userData.light);
   return g;
 }
+
+function leafGeo() {
+  const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.06, 0.05, 0, 0.14); sh.quadraticCurveTo(-0.06, 0.05, 0, 0);
+  return new THREE.ShapeGeometry(sh, 4);
+}
 function makeFx(f) {
-  const g = new THREE.Group();
-  if (f.type === 'ring') { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 8, 48), glowMat(f.col, 0.9)); r.rotation.x = Math.PI / 2; g.add(r); g.userData.a = r; }
-  else if (f.type === 'nova') {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), glowMat(f.col, 0.5)); g.add(s); g.userData.a = s;
-    const r = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48), glowMat(0xffffff, 0.7)); r.rotation.x = -Math.PI / 2; r.position.y = 0.05; g.add(r); g.userData.b = r;
-    const l = new THREE.PointLight(f.col, 25, 10, 1.5); l.position.y = 1; g.add(l); g.userData.l = l;
-  } else if (f.type === 'beam') {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, 9, 16, 1, true), glowMat(f.col, 0.6)); b.position.y = 4.5; g.add(b); g.userData.a = b;
-  } else if (f.type === 'levelup') {
-    for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 8, 40), glowMat(0xffd54f, 0.9)); r.rotation.x = Math.PI / 2; g.add(r); }
-    const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 4, 24, 1, true), glowMat(0xffe082, 0.25)); pil.position.y = 2; g.add(pil); g.userData.p = pil;
-    const l = new THREE.PointLight(0xffd54f, 20, 8, 1.5); l.position.y = 1.5; g.add(l); g.userData.l = l;
+  const g = new THREE.Group(), u = g.userData, col = f.col || 0xffffff;
+  const L = (i) => { u.light = takeLight(col); u.li = i; };
+  switch (f.type) {
+    case 'ring': { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 8, 48), glowMat(col, 0.9)); r.rotation.x = Math.PI / 2; g.add(r); u.a = r; break; }
+    case 'beam': { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, 9, 16, 1, true), glowMat(col, 0.6)); b.position.y = 4.5; g.add(b); u.a = b; break; }
+    case 'levelup': {
+      for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 8, 40), glowMat(0xffd54f, 0.9)); r.rotation.x = Math.PI / 2; g.add(r); }
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 4, 24, 1, true), glowMat(0xffe082, 0.25)); pil.position.y = 2; g.add(pil); u.p = pil;
+      u.light = takeLight(0xffd54f); u.li = 20; break;
+    }
+    case 'slash': {
+      const r = f.r, arc = 2.2, inner = new THREE.Group(); g.add(inner); u.sweep = inner;
+      const a1 = arcFlat(r * 0.35, r, -Math.PI / 2 - arc / 2, arc, col, 0.55); a1.position.y = 1.0; inner.add(a1);
+      const a2 = arcFlat(r * 0.86, r * 1.02, -Math.PI / 2 - arc / 2, arc, 0xffffff, 0.9); a2.position.y = 1.02; inner.add(a2);
+      const a3 = arcFlat(r * 0.5, r * 0.9, -Math.PI / 2 - arc / 2, arc, col, 0.3); a3.position.y = 0.75; a3.rotation.z = 0.25; inner.add(a3);
+      u.parts = [a1, a2, a3];
+      u.sp = burst(g, 36, col, 0.14, i => { const a = rnd(-arc / 2, arc / 2), rr = rnd(r * 0.6, r); return [Math.sin(a) * rr, rnd(0.7, 1.2), Math.cos(a) * rr, Math.sin(a) * 2, rnd(0.5, 2), Math.cos(a) * 2]; }, 4);
+      g.rotation.y = dirToRot(f.dir); L(14); break;
+    }
+    case 'dash': {
+      const dx = f.x1 - f.x, dy = f.y1 - f.y, len = Math.max(0.3, Math.hypot(dx, dy));
+      const pg = new THREE.PlaneGeometry(1.0, len); pg.rotateX(-Math.PI / 2); pg.translate(0, 0, len / 2);
+      const tr = new THREE.Mesh(pg, glowMat(col, 0.5)); tr.position.y = 0.08; g.add(tr);
+      const cg = new THREE.CylinderGeometry(0.35, 0.35, len, 16, 1, true); cg.rotateX(Math.PI / 2); cg.translate(0, 0, len / 2);
+      const tube = new THREE.Mesh(cg, glowMat(0xffffff, 0.22)); tube.position.y = 1.0; g.add(tube);
+      u.parts = [tr, tube];
+      u.sp = burst(g, 50, 0xd8c8a8, 0.2, i => [rnd(-0.4, 0.4), 0.1, rnd(0, len), rnd(-1, 1), rnd(0.5, 1.6), rnd(-1, 0.5)], 3);
+      g.rotation.y = Math.atan2(dx, dy); u.fixed = true; L(10); break;
+    }
+    case 'whirl': {
+      for (let i = 0; i < 3; i++) { const a = arcFlat(0.5, 1, i * 2.094, 1.5, i ? col : 0xffffff, i ? 0.6 : 0.85); a.position.y = 0.55 + i * 0.22; g.add(a); }
+      const t = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 48), glowMat(col, 0.8)); t.rotation.x = Math.PI / 2; t.position.y = 0.9; g.add(t); u.t = t;
+      u.sp = burst(g, 50, col, 0.13, i => { const a = rnd(0, 6.28); return [Math.cos(a) * 0.6, rnd(0.5, 1.3), Math.sin(a) * 0.6, Math.cos(a) * f.r * 2.4, rnd(0, 1.5), Math.sin(a) * f.r * 2.4]; }, 3);
+      L(12); break;
+    }
+    case 'quake': {
+      const r1 = ringFlat(0.75, 1, col, 0.9); r1.position.y = 0.06; g.add(r1); u.r1 = r1;
+      const r2 = ringFlat(0.0, 1, 0xff5a1a, 0.35); r2.position.y = 0.05; g.add(r2); u.r2 = r2;
+      for (let i = 0; i < 9; i++) { const c = new THREE.Mesh(new THREE.PlaneGeometry(0.09, f.r * rnd(0.6, 1.0)), glowMat(0xffa040, 0.95)); c.geometry.translate(0, c.geometry.parameters.height / 2, 0); c.rotation.set(-Math.PI / 2, 0, i * 0.698 + rnd(-0.2, 0.2)); c.position.y = 0.07; g.add(c); (u.cracks = u.cracks || []).push(c); }
+      const rockM = M(0x6a5a4a, { r: 0.9, nm: TEX.rockN || null });
+      u.rocks = [];
+      for (let i = 0; i < 14; i++) { const k = mesh(new THREE.DodecahedronGeometry(rnd(0.06, 0.16), 0), rockM, 0, 0, 0, g, false); const a = rnd(0, 6.28), rr = rnd(0.2, f.r * 0.7); u.rocks.push({ k, x: Math.cos(a) * rr, z: Math.sin(a) * rr, vx: Math.cos(a) * rnd(0.5, 2), vz: Math.sin(a) * rnd(0.5, 2), vy: rnd(3, 6), ry: rnd(-8, 8) }); }
+      const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.2, 2.5, 24, 1, true), glowMat(col, 0.35)); col2.position.y = 1.25; g.add(col2); u.col = col2;
+      u.sp = burst(g, 70, 0xc8a882, 0.35, i => { const a = rnd(0, 6.28); return [Math.cos(a) * 0.4, 0.15, Math.sin(a) * 0.4, Math.cos(a) * rnd(1, 3.5), rnd(0.3, 1.5), Math.sin(a) * rnd(1, 3.5)]; }, 1);
+      u.sp.material.blending = THREE.NormalBlending;
+      L(30); break;
+    }
+    case 'pierce': {
+      const len = f.len;
+      const cg = new THREE.ConeGeometry(0.28, len, 16, 1, true); cg.rotateX(Math.PI / 2); cg.translate(0, 0, len / 2);
+      const cone = new THREE.Mesh(cg, glowMat(col, 0.6)); cone.position.y = 1.1; cone.rotation.y = Math.PI; g.add(cone);
+      cone.position.z = len; // la punta va delante
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 8), glowMat(0xffffff, 0.95)); core.rotation.x = Math.PI / 2; core.position.set(0, 1.1, len / 2); g.add(core);
+      u.rings = [];
+      for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.02, 6, 24), glowMat(col, 0.8)); r.position.set(0, 1.1, (i + 0.5) * len / 6); g.add(r); u.rings.push(r); }
+      u.parts = [cone, core];
+      u.sp = burst(g, 50, col, 0.12, i => [rnd(-0.1, 0.1), 1.1 + rnd(-0.1, 0.1), rnd(0, len), rnd(-1.2, 1.2), rnd(-1.2, 1.2), rnd(-0.5, 0.5)]);
+      g.rotation.y = dirToRot(f.dir); u.fixed = true; L(16); break;
+    }
+    case 'pillar': {
+      const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 3.6, 24, 1, true), glowMat(col, 0.3)); c1.position.y = 1.8; g.add(c1); u.c1 = c1;
+      const r = ringFlat(0.5, 0.95, col, 0.8); r.position.y = 0.05; g.add(r); u.r = r;
+      u.sp = burst(g, 60, col, 0.15, i => { const a = rnd(0, 6.28), rr = rnd(0.2, 0.75); return [Math.cos(a) * rr, rnd(0, 0.5), Math.sin(a) * rr, 0, rnd(1.2, 3), 0]; });
+      L(14); break;
+    }
+    case 'shield': {
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(1.05, 32, 20), glowMat(col, 0.12)); sp.position.y = 1.0; sp.scale.y = 1.15; g.add(sp); u.a = sp;
+      const ic = new THREE.Mesh(new THREE.IcosahedronGeometry(1.08, 1), new THREE.MeshBasicMaterial({ color: col, wireframe: true, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+      ic.position.y = 1.0; ic.scale.y = 1.15; g.add(ic); u.b = ic;
+      const r = ringFlat(0.9, 1.08, col, 0.5); r.position.y = 0.05; g.add(r); u.r = r;
+      break;
+    }
+    case 'blast': {
+      const fb = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), glowMat(0xffa040, 0.7)); fb.position.y = 0.4; g.add(fb); u.a = fb;
+      const core = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), glowMat(0xfff0c0, 0.9)); core.position.y = 0.4; g.add(core); u.c = core;
+      const r = ringFlat(0.8, 1, col, 0.8); r.position.y = 0.06; g.add(r); u.r = r;
+      u.sp = burst(g, 60, 0xffb050, 0.18, i => { const a = rnd(0, 6.28), e = rnd(0.2, 1.3); return [0, 0.4, 0, Math.cos(a) * rnd(1, 4), rnd(2, 6) * e, Math.sin(a) * rnd(1, 4)]; }, 9);
+      L(28); break;
+    }
+    case 'meteor': {
+      const rk = mesh(new THREE.DodecahedronGeometry(0.32, 1), M(0x4a2a1a, { e: 0xff5a10, ei: 1.6, r: 0.8, nm: TEX.rockN || null }), 0, 0, 0, g, false);
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), glowMat(col, 0.45)); rk.add(h);
+      const tg = new THREE.ConeGeometry(0.45, 3.2, 16, 1, true); tg.translate(0, 1.6, 0);
+      const tail = new THREE.Mesh(tg, glowMat(0xff8a30, 0.45)); rk.add(tail);
+      // la cola apunta hacia arriba-atrás (de donde viene)
+      tail.lookAt(new THREE.Vector3(2.5, 8, -2.5)); tail.rotateX(Math.PI / 2);
+      u.rk = rk; u.mark = ringFlat(0.2, 1.3, 0xff5a1a, 0.5); u.mark.position.y = 0.05; g.add(u.mark);
+      break;
+    }
+    case 'frost': {
+      const im = ICE_MAT(); u.sh = [];
+      const n = f.r > 1.5 ? 16 : 7;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * 6.28 + rnd(-0.2, 0.2), rr = f.r > 1.5 ? rnd(0.2, f.r * 0.85) : rnd(0.1, 0.5), hh = rnd(0.5, 1.3) * (f.r > 1.5 ? 1 : 0.6);
+        const c = mesh(new THREE.ConeGeometry(rnd(0.08, 0.17), hh, 5), im, Math.cos(a) * rr, hh / 2, Math.sin(a) * rr, g, false);
+        c.rotation.set(rnd(-0.4, 0.4), rnd(0, 6), rnd(-0.4, 0.4)); u.sh.push(c);
+      }
+      const r = ringFlat(0.1, 1, col, 0.55); r.position.y = 0.05; g.add(r); u.r = r;
+      u.sp = burst(g, 50, 0xe0faff, 0.12, i => { const a = rnd(0, 6.28), rr = rnd(0, f.r); return [Math.cos(a) * rr, rnd(0, 0.3), Math.sin(a) * rr, 0, rnd(0.5, 1.8), 0]; });
+      L(14); break;
+    }
+    case 'spirits': {
+      u.sp = [];
+      for (let i = 0; i < 5; i++) {
+        const s = new THREE.Group(); g.add(s);
+        mesh(new THREE.SphereGeometry(0.09, 12, 8), M(0xffffff, { e: col, ei: 3 }), 0, 0, 0, s, false);
+        s.add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), glowMat(col, 0.35)));
+        const tail = burst(s, 14, col, 0.16, k => [0, 0, 0, 0, 0, 0]);
+        u.sp.push({ s, tail, ph: i * 1.2566, dir: i % 2 ? 1 : -1, hist: [] });
+      }
+      L(8); break;
+    }
+    case 'heal': {
+      const r = ringFlat(0.4, 0.9, col, 0.7); r.position.y = 0.05; g.add(r); u.r = r;
+      const lm = new THREE.MeshBasicMaterial({ color: 0x8dff7a, side: THREE.DoubleSide, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+      const lg = leafGeo(); u.leaves = [];
+      for (let i = 0; i < 18; i++) { const l = new THREE.Mesh(lg, lm); g.add(l); u.leaves.push({ l, a: rnd(0, 6.28), r: rnd(0.35, 0.8), sp: rnd(1.5, 3), y0: rnd(-0.4, 0.2) }); }
+      u.sp = burst(g, 40, col, 0.14, i => { const a = rnd(0, 6.28); return [Math.cos(a) * 0.5, rnd(0, 1.5), Math.sin(a) * 0.5, 0, rnd(0.6, 1.6), 0]; });
+      L(12); break;
+    }
+    case 'rain': {
+      const r = ringFlat(f.r * 0.92, f.r, col, 0.7); r.position.y = 0.06; g.add(r); u.r = r;
+      const d = ringFlat(0, f.r, col, 0.12); d.position.y = 0.05; g.add(d); u.d = d;
+      const am = M(0xfff8e0, { e: col, ei: 2 }), ag = new THREE.CylinderGeometry(0.015, 0.015, 0.7, 5);
+      const tg = new THREE.CylinderGeometry(0.03, 0, 1.2, 6); tg.translate(0, 0.9, 0);
+      const tm = glowMat(col, 0.5);
+      u.ar = [];
+      for (let i = 0; i < 34; i++) {
+        const a = rnd(0, 6.28), rr = Math.sqrt(Math.random()) * f.r * 0.95, m = new THREE.Mesh(ag, am); m.add(new THREE.Mesh(tg, tm));
+        m.rotation.z = 0.25; g.add(m); u.ar.push({ m, x: Math.cos(a) * rr, z: Math.sin(a) * rr, t0: rnd(0, 1.0) });
+      }
+      L(8); break;
+    }
   }
+  if (u.light) g.userData.onRemove = () => freeLight(u.light);
   return g;
 }
 function updFx(o, f) {
-  const k = f.t / f.life, u = o.userData;
-  if (f.type === 'ring') { o.position.set(f.x, H(f.x, f.y) + 0.6, f.y); u.a.scale.setScalar(Math.max(0.01, f.r * k)); u.a.material.opacity = 1 - k; }
-  else if (f.type === 'nova') {
-    o.position.set(f.x, H(f.x, f.y), f.y); const s = f.r * (0.4 + k * 0.6);
-    u.a.scale.set(s, s * 0.6, s); u.a.material.opacity = 0.55 * (1 - k); u.b.scale.setScalar(s); u.b.material.opacity = 1 - k; u.l.intensity = 25 * (1 - k);
-  } else if (f.type === 'beam') { o.position.set(f.x, H(f.x, f.y), f.y); u.a.material.opacity = 0.6 * (1 - k); }
-  else if (f.type === 'levelup') {
-    const p = G.p; o.position.set(p.x, H(p.x, p.y), p.y);
-    o.children.slice(0, 3).forEach((r, i) => { const kk = (k * 1.5 + i * 0.2) % 1; r.position.y = kk * 2.6; r.material.opacity = 1 - kk; });
-    u.p.material.opacity = 0.3 * (1 - k); u.l.intensity = 20 * (1 - k);
+  const k = clamp(f.t / f.life, 0, 1), u = o.userData, t = f.t;
+  if (f.follow) { const p = G.p; f.x = p.x; f.y = p.y; }
+  if (!u.fixed || !u.placed) { o.position.set(f.x, H(f.x, f.y), f.y); u.placed = true; }
+  if (u.light) { u.light.position.set(o.position.x, o.position.y + 1.2, o.position.z); u.light.intensity = u.li * Math.max(0, 1 - k) * (f.type === 'shield' || f.type === 'spirits' ? 0.6 : 1); }
+  switch (f.type) {
+    case 'ring': o.position.y += 0.6; u.a.scale.setScalar(Math.max(0.01, f.r * k)); u.a.material.opacity = 1 - k; break;
+    case 'beam': u.a.material.opacity = 0.6 * (1 - k); break;
+    case 'levelup': {
+      o.children.slice(0, 3).forEach((r, i) => { const kk = (k * 1.5 + i * 0.2) % 1; r.position.y = kk * 2.6; r.material.opacity = 1 - kk; });
+      u.p.material.opacity = 0.3 * (1 - k); break;
+    }
+    case 'slash': {
+      u.sweep.rotation.y = -0.9 + k * 1.8; const sc = 0.7 + k * 0.4; u.sweep.scale.set(sc, 1, sc);
+      u.parts.forEach((m, i) => m.material.opacity = (i === 1 ? 0.95 : 0.55) * (1 - k * k));
+      stepBurst(u.sp, t, 1 - k); break;
+    }
+    case 'dash': u.parts[0].material.opacity = 0.5 * (1 - k); u.parts[1].material.opacity = 0.25 * (1 - k); stepBurst(u.sp, t, 0.8 * (1 - k)); break;
+    case 'whirl': {
+      o.rotation.y = -t * 16; const sc = f.r * (0.5 + k * 0.6);
+      o.children.forEach(c => { if (c.isMesh) { c.scale.set(sc, sc, sc); c.material.opacity = (c === u.t ? 0.8 : 0.6) * (1 - k); } });
+      u.sp.scale.setScalar(1 / Math.max(0.01, 1)); stepBurst(u.sp, t, 1 - k); break;
+    }
+    case 'quake': {
+      u.r1.scale.setScalar(f.r * (0.2 + k * 0.9)); u.r1.material.opacity = 0.9 * (1 - k);
+      u.r2.scale.setScalar(f.r * Math.min(1, k * 4)); u.r2.material.opacity = 0.35 * (1 - k);
+      u.cracks.forEach(c => { c.scale.y = Math.min(1, k * 5); c.material.opacity = 0.95 * (1 - k); });
+      u.rocks.forEach(r => { r.k.position.set(r.x + r.vx * t, Math.max(0.05, r.vy * t - 4.9 * t * t), r.z + r.vz * t); r.k.rotation.x += r.ry * 0.016; });
+      u.col.material.opacity = 0.4 * Math.max(0, 1 - k * 3); u.col.scale.set(1 + k, 1 + k * 0.3, 1 + k);
+      stepBurst(u.sp, t, 0.7 * (1 - k)); break;
+    }
+    case 'pierce': {
+      const fl = 0.75 + Math.sin(t * 60) * 0.25;
+      u.parts[0].material.opacity = 0.6 * (1 - k) * fl; u.parts[1].material.opacity = (1 - k);
+      u.rings.forEach((r, i) => { r.scale.setScalar(1 + k * 2 + i * 0.1); r.material.opacity = 0.8 * (1 - k); });
+      stepBurst(u.sp, t, 1 - k); break;
+    }
+    case 'pillar': u.c1.material.opacity = 0.32 * (1 - k); u.c1.rotation.y += 0.05; u.r.scale.setScalar(1 + k); u.r.material.opacity = 0.8 * (1 - k); stepBurst(u.sp, t, 1 - k); break;
+    case 'shield': {
+      const fade = Math.min(1, t * 3, (f.life - t) * 0.5), act = G.p.buffs && G.p.buffs.egida > 0 ? 1 : 0;
+      const pulse = 1 + Math.sin(t * 4) * 0.03;
+      u.a.material.opacity = 0.12 * fade * act; u.b.material.opacity = 0.35 * fade * act; u.r.material.opacity = 0.5 * fade * act;
+      u.b.rotation.y = t * 0.6; u.a.scale.set(pulse, pulse * 1.15, pulse); break;
+    }
+    case 'blast': {
+      const e = 1 - Math.pow(1 - k, 3), sc = f.r * (0.3 + e * 0.8);
+      u.a.scale.set(sc, sc * 0.7, sc); u.a.material.opacity = 0.7 * (1 - k);
+      u.c.scale.setScalar(sc * 0.5 * (1 - k)); u.c.material.opacity = 0.9 * (1 - k);
+      u.r.scale.setScalar(f.r * (0.4 + e)); u.r.material.opacity = 0.8 * (1 - k);
+      stepBurst(u.sp, t, 1 - k); break;
+    }
+    case 'meteor': {
+      if (t < 0) { o.visible = false; break; }
+      o.visible = true;
+      const kk = clamp(t / f.life, 0, 1);
+      u.rk.position.set(2.5 * (1 - kk), 0.3 + 8 * (1 - kk), -2.5 * (1 - kk)); u.rk.rotation.x += 0.2; u.rk.rotation.z += 0.13;
+      u.mark.material.opacity = 0.2 + kk * 0.6; u.mark.scale.setScalar(1.4 - kk * 0.5);
+      if (u.light) u.light.intensity = 10 * kk;
+      break;
+    }
+    case 'frost': {
+      const g = Math.min(1, k * 6), sh = k > 0.75 ? 1 - (k - 0.75) * 4 : 1;
+      u.sh.forEach(c => c.scale.setScalar(Math.max(0.01, g * sh)));
+      u.r.scale.setScalar(f.r * Math.min(1, k * 3)); u.r.material.opacity = 0.55 * (1 - k);
+      stepBurst(u.sp, t, 1 - k); break;
+    }
+    case 'spirits': {
+      const fade = Math.min(1, t * 2, (f.life - t) * 2);
+      u.sp.forEach((s, i) => {
+        const a = s.ph + t * 2.6 * s.dir, rr = f.r * (0.55 + 0.25 * Math.sin(t * 1.3 + i));
+        s.s.position.set(Math.cos(a) * rr, 1.0 + Math.sin(t * 3 + i) * 0.35, Math.sin(a) * rr);
+        s.s.children.forEach(c => { if (c.material && !c.isPoints) c.material.opacity = (c.material.blending === THREE.AdditiveBlending ? 0.35 : 1) * fade; });
+        // estela: posiciones anteriores en el espacio local de la esfera
+        const pos = s.tail.geometry.attributes.position;
+        for (let j = 0; j < pos.count; j++) {
+          const aj = a - s.dir * j * 0.07, rj = rr;
+          const wx = Math.cos(aj) * rj, wz = Math.sin(aj) * rj, wy = 1.0 + Math.sin((t - j * 0.03) * 3 + i) * 0.35;
+          pos.setXYZ(j, wx - s.s.position.x, wy - s.s.position.y, wz - s.s.position.z);
+        }
+        pos.needsUpdate = true; s.tail.material.opacity = 0.6 * fade;
+      });
+      break;
+    }
+    case 'heal': {
+      u.r.scale.setScalar(1 + k * 0.6); u.r.material.opacity = 0.7 * (1 - k);
+      u.leaves.forEach(L => { const a = L.a + t * L.sp; L.l.position.set(Math.cos(a) * L.r * (1 - k * 0.3), L.y0 + t * 1.6, Math.sin(a) * L.r * (1 - k * 0.3)); L.l.rotation.set(t * 3, a, t * 2); L.l.material.opacity = 0.9 * (1 - k); });
+      stepBurst(u.sp, t, 1 - k); break;
+    }
+    case 'rain': {
+      u.r.material.opacity = 0.7 * (1 - k * k); u.d.material.opacity = 0.14 * (1 - k);
+      u.ar.forEach(a => {
+        const tt = (t - a.t0 * 0.6) * 1.6; // ciclos de caída
+        const ph = tt - Math.floor(tt); const vis = tt >= 0 && t < f.life - 0.15;
+        a.m.visible = vis; if (!vis) return;
+        a.m.position.set(a.x - 0.25 * (1 - ph) * 3, 0.35 + (1 - ph) * 7, a.z);
+      });
+      break;
+    }
   }
 }
+// ---------------- mascota: lobo espectral (poder de invocación de la Arquera) ----------------
+let petHm = null;
+function buildSpiritWolf() {
+  const d = (typeof MONSTERS !== 'undefined' && MONSTERS.lobo) || { size: 0.75, speed: 2.2 };
+  const Hm = buildBeast(d, 'lobo');
+  const ghost = new THREE.MeshStandardMaterial({ color: 0x8fd8ff, emissive: 0x2aa8ff, emissiveIntensity: 1.0, roughness: 0.35, metalness: 0,
+    transparent: true, opacity: 0.85 });
+  const eyes = new THREE.MeshBasicMaterial({ color: 0xe8fbff });
+  Hm.root.traverse(c => { if (c.isMesh) { c.material = (c.geometry.boundingSphere || (c.geometry.computeBoundingSphere(), c.geometry.boundingSphere)).radius < 0.035 ? eyes : ghost; c.castShadow = false; } });
+  Hm.root.scale.setScalar((d.size || 0.75) * MON_SCALE * 1.15);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.62, 40), glowMat(0x4fb8ff, 0.3)); halo.rotation.x = -Math.PI / 2; halo.position.y = 0.04; Hm.root.add(halo); Hm.halo = halo;
+  Hm.trail = burst(Hm.root, 26, 0x9fe8ff, 0.08, () => [rnd(-0.4, 0.4), rnd(0.1, 0.9), rnd(-0.6, 0.3), rnd(-0.1, 0.1), rnd(0.3, 0.7), rnd(-0.5, -0.2)]);
+  Hm.light = new THREE.PointLight(0x7fdcff, 2.2, 5, 1.6); Hm.light.position.y = 0.8; Hm.root.add(Hm.light);
+  Hm.ghost = ghost; Hm.walk = 0;
+  return Hm;
+}
+function updPet(dt) {
+  const pet = G.pet;
+  if (!pet) { if (petHm) { scene.remove(petHm.root); disposeTree(petHm.root); petHm = null; } return; }
+  if (!petHm) { petHm = buildSpiritWolf(); scene.add(petHm.root); petHm.root.rotation.y = dirToRot(pet.dir || 0); }
+  petHm.root.position.set(pet.x, H(pet.x, pet.y), pet.y);
+  turn(petHm.root, dirToRot(pet.dir || 0), dt);
+  const fadeIn = Math.min(1, (pet.born || 0) / 0.6), fadeOut = Math.min(1, (pet.t || 0) / 1.2), a = fadeIn * fadeOut;
+  petHm.ghost.opacity = 0.85 * a; petHm.ghost.emissiveIntensity = 0.9 + Math.sin(T * 5) * 0.25 + (pet.bite > 0 ? 1.2 : 0);
+  petHm.light.intensity = 2.2 * a; petHm.halo.rotation.z += dt * 1.5; petHm.halo.material.opacity = 0.35 * a;
+  stepBurst(petHm.trail, (T * 0.9) % 1, 0.7 * a);
+  animMonster(petHm, { moving: pet.moving, d: { speed: 2.6 }, aggro: !!pet.target, atkCd: pet.bite > 0 ? 1.2 - pet.bite : 0, id: 7, hitFlash: 0 }, dt, T);
+}
+
 function syncMap(map, list, make, upd, keyOf) {
   const seen = new Set();
   for (const o of list) {
@@ -2693,7 +2971,7 @@ function syncMap(map, list, make, upd, keyOf) {
     if (!e) { e = make(o); map.set(k, e); scene.add(e.root || e); }
     upd(e, o);
   }
-  for (const [k, e] of map) if (!seen.has(k)) { const r = e.root || e; scene.remove(r); disposeTree(r); map.delete(k); }
+  for (const [k, e] of map) if (!seen.has(k)) { const r = e.root || e; if (r.userData && r.userData.onRemove) r.userData.onRemove(); scene.remove(r); disposeTree(r); map.delete(k); }
 }
 
 // ---------------- frame ----------------
@@ -2732,6 +3010,7 @@ function render(dt) {
     turn(Hm.root, dirToRot(m.dir || 0), dt);
     animMonster(Hm, m, dt, T);
   }, m => m.id);
+  updPet(dt);
   // objetos en el suelo
   syncMap(ents.drop, G.drops, makeDrop, (o, d) => {
     const pop = Math.min(1, d.t / 0.35), hop = Math.sin(pop * Math.PI) * 0.6;
@@ -2739,8 +3018,12 @@ function render(dt) {
     if (o.userData.spin) { o.userData.spin.rotation.y += dt * 2; o.userData.spin.position.y = 0.35 + Math.sin(T * 3 + d.id) * 0.06; }
   }, d => d.id);
   syncMap(ents.proj, G.proj, makeProj, (o, pr) => {
-    o.position.set(pr.x, H(pr.x, pr.y) + 1.2, pr.y);
+    o.position.set(pr.x, H(pr.x, pr.y) + (o.userData.ground ? 0 : 1.2), pr.y);
     if (pr.a != null) o.rotation.y = dirToRot(pr.a);
+    const u = o.userData;
+    if (u.light) { u.light.position.set(o.position.x, o.position.y + 0.6, o.position.z); u.light.intensity = u.li; }
+    if (u.halo) u.halo.scale.setScalar(0.85 + Math.sin(T * 40) * 0.15);
+    if (u.trail) { u.tt = (u.tt || 0) + dt; stepBurst(u.trail, u.tt % 0.5, 0.8); }
   }, pr => pr);
   syncMap(ents.fx, G.fx, makeFx, updFx, f => f);
   // marcadores
@@ -2792,7 +3075,7 @@ const R3api = {
   zoom(d) { camS.dist = clamp(camS.dist + d, 6, 24); },
   rotate(d) { camS.yaw += d; }
 };
-R3api.GRIP = GRIP; R3api.MODELS = MODELS;
+R3api.GRIP = GRIP; R3api.MODELS = MODELS; R3api.dbg = () => ({ petHm, player });
 R3api.cam = camS; R3api.ASSETS = ASSETS; R3api.THREE = THREE; R3api.renderer = renderer; R3api.scene = scene;
 Promise.all([
   loadModels().catch(e => console.error('modelos', e)),

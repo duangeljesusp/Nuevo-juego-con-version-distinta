@@ -10,7 +10,7 @@ addEventListener('resize', resize); resize();
 
 const G = {
   state: 'menu', p: null, map: null, mapImg: null,
-  monsters: [], drops: [], proj: [], texts: [], fx: [], labels: [],
+  monsters: [], drops: [], proj: [], texts: [], fx: [], labels: [], pending: [], pet: null,
   mouse: { x: 0, y: 0, down: false }, hold: false, cam: { x: 0, y: 0 }, keys: {},
   selGem: null, forgeSel: null, sellMode: false,
   t: 0, saveT: 0, deadT: 0, portalCd: 0, potCd: 0, hurt: 0, npcTarget: null, portalWarn: -9
@@ -56,6 +56,9 @@ function calc(p) {
   }
   if (p.eq.wings) { const ws = itemStats(p.eq.wings); def += ws.def; dmgMult += ws.dmg; absorb += ws.absorb; }
   maxHp *= 1 + hpPct / 100;
+  const bf = p.buffs || {};
+  if (bf.vigor > 0) maxHp *= 1.2 + s.vit / 1000;
+  if (bf.bosque > 0) def = def * 1.25 + 5;
   return {
     maxHp: Math.round(maxHp), maxMp: Math.round(maxMp),
     minDmg: Math.round(min), maxDmg: Math.round(Math.max(min, max)),
@@ -250,7 +253,7 @@ function loadMap(id) {
   G.map = genMap(id); R3.buildMap(G.map);
   p.x = def.spawn.x + 0.5; p.y = def.spawn.y + 0.5;
   p.target = null; p.pick = null; p.mx = null; G.npcTarget = null;
-  G.drops = []; G.proj = []; G.fx = []; G.texts = [];
+  G.drops = []; G.proj = []; G.fx = []; G.texts = []; G.pending = []; G.pet = null;
   G.monsters = [];
   const list = def.monsters || [];
   list.forEach(([type, count], band) => { for (let i = 0; i < count; i++) G.monsters.push(newMonster(type, band, list.length)); });
@@ -318,32 +321,213 @@ function attack(m) {
   } else { hitMonster(m, r); Sfx.play('hit'); }
 }
 
-function castSkill() {
+// ------------------------------------------------------------
+//  Poderes por clase (CLASS_SKILLS en data.js)
+// ------------------------------------------------------------
+function skillsOf(p) { return CLASS_SKILLS[p.cls] || []; }
+function mainStat(p) { return p.cls === 'caballero' ? p.stats.str : p.cls === 'hechicero' ? p.stats.ene : p.stats.agi; }
+function skillRoll(s) {
+  const r = roll(s.mult || 1);
+  r.d += mainStat(G.p) * (s.k || 0) * ST.dmgMult;
+  return r;
+}
+function hitArea(x, y, rad, s, extra) {
+  let n = 0;
+  for (const m of G.monsters) if (!m.dead && Math.hypot(m.x - x, m.y - y) <= rad + (m.d.size || 0.8) * 0.3) {
+    if (extra) extra(m);
+    hitMonster(m, skillRoll(s)); n++;
+  }
+  return n;
+}
+// distancia de m al segmento (x0,y0)-(x1,y1)
+function segDist(m, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1;
+  const t = clamp(((m.x - x0) * dx + (m.y - y0) * dy) / L2, 0, 1);
+  return Math.hypot(m.x - (x0 + dx * t), m.y - (y0 + dy * t));
+}
+function aimPoint(range) {
+  const p = G.p, w = s2w(G.mouse.x, G.mouse.y);
+  let tx = w.x, ty = w.y; const d = Math.hypot(tx - p.x, ty - p.y);
+  if (d > range) { tx = p.x + (tx - p.x) / d * range; ty = p.y + (ty - p.y) / d * range; }
+  if (d < 0.01) { tx = p.x + Math.cos(p.dir || 0); ty = p.y + Math.sin(p.dir || 0); }
+  return { x: tx, y: ty };
+}
+function selectSkill(i) {
+  const p = G.p, s = skillsOf(p)[i]; if (!s) return;
+  if (p.level < s.lvl) { UI.msg(`${s.name} se desbloquea a nivel ${s.lvl}.`, 'warn'); return; }
+  p.selSkill = i; UI.dirty = true; Sfx.play('click');
+}
+function castSkill(i) {
   const p = G.p; if (G.state !== 'play' || p.hp <= 0) return;
-  const s = CLASSES[p.cls].skill;
+  const list = skillsOf(p);
+  if (i == null) i = p.selSkill || 0;
+  const s = list[i]; if (!s) return;
+  if (!p.cds) p.cds = [];
+  if (p.level < s.lvl) { UI.msg(`${s.name} se desbloquea a nivel ${s.lvl}.`, 'warn'); return; }
   if (G.map.def.safe) { UI.msg('No puedes usar habilidades en la ciudad.', 'warn'); return; }
-  if (p.skillCd > 0) return;
-  if (p.mp < s.mana) { UI.msg('Maná insuficiente. Usa una Poción Azul (W).', 'warn'); return; }
-  p.mp -= s.mana; p.skillCd = s.cd; p.anim = 0.35;
+  if ((p.cds[i] || 0) > 0) return;
+  if (p.mp < s.mana) { UI.msg('Maná insuficiente. Usa una Poción Azul (E).', 'warn'); return; }
+  p.mp -= s.mana; p.cds[i] = s.cd; p.skillCd = Math.max(p.skillCd || 0, 0.25); p.anim = 0.35; p.selSkill = i;
   const w = s2w(G.mouse.x, G.mouse.y);
-  p.dir = Math.atan2(w.y - p.y, w.x - p.x);
-  if (s.type === 'spin') {
-    G.fx.push({ type: 'ring', x: p.x, y: p.y, r: s.radius, col: s.color, t: 0, life: 0.45 });
-    for (const m of G.monsters) if (!m.dead && dist(p, m) <= s.radius) hitMonster(m, roll(s.mult));
-    Sfx.play('hit'); Sfx.play('swing');
-  } else if (s.type === 'nova') {
-    let tx = w.x, ty = w.y; const d = Math.hypot(tx - p.x, ty - p.y);
-    if (d > s.range) { tx = p.x + (tx - p.x) / d * s.range; ty = p.y + (ty - p.y) / d * s.range; }
-    G.fx.push({ type: 'nova', x: tx, y: ty, r: s.radius, col: s.color, t: 0, life: 0.55 });
-    for (const m of G.monsters) if (!m.dead && Math.hypot(m.x - tx, m.y - ty) <= s.radius) hitMonster(m, roll(s.mult));
-    Sfx.play('magic');
-  } else if (s.type === 'multi') {
-    const a0 = Math.atan2(w.y - p.y, w.x - p.x);
-    for (let i = 0; i < s.count; i++) {
-      const a = a0 + (i - (s.count - 1) / 2) * 0.17;
-      G.proj.push({ x: p.x, y: p.y, vx: Math.cos(a) * 14, vy: Math.sin(a) * 14, dmg: roll(s.mult), col: s.color, kind: 'arrow', life: 0.6 });
+  const a0 = Math.atan2(w.y - p.y, w.x - p.x);
+  p.dir = a0;
+  const col = s.color;
+  switch (s.type) {
+    case 'cone': {
+      G.fx.push({ type: 'slash', x: p.x, y: p.y, dir: a0, r: s.range, col, t: 0, life: 0.4 });
+      for (const m of G.monsters) {
+        if (m.dead) continue;
+        const d = dist(p, m); if (d > s.range + 0.3) continue;
+        let da = Math.atan2(m.y - p.y, m.x - p.x) - a0; da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) <= s.arc / 2 || d < 0.8) hitMonster(m, skillRoll(s));
+      }
+      Sfx.play('slash'); break;
     }
-    Sfx.play('swing');
+    case 'dash': {
+      const x0 = p.x, y0 = p.y; let x1 = x0, y1 = y0;
+      for (let k = 1; k <= 30; k++) {
+        const nx = x0 + Math.cos(a0) * s.range * k / 30, ny = y0 + Math.sin(a0) * s.range * k / 30;
+        if (!walkable(nx, ny)) break; x1 = nx; y1 = ny;
+      }
+      for (const m of G.monsters) if (!m.dead && segDist(m, x0, y0, x1, y1) <= s.width) hitMonster(m, skillRoll(s));
+      p.x = x1; p.y = y1; p.mx = null; p.target = null;
+      G.fx.push({ type: 'dash', x: x0, y: y0, x1, y1, col, t: 0, life: 0.5 });
+      Sfx.play('dash'); break;
+    }
+    case 'spin': {
+      G.fx.push({ type: 'whirl', follow: true, x: p.x, y: p.y, r: s.radius, col, t: 0, life: 0.6 });
+      hitArea(p.x, p.y, s.radius, s);
+      Sfx.play('whirl'); break;
+    }
+    case 'quake': {
+      const t = aimPoint(s.range);
+      G.fx.push({ type: 'quake', x: t.x, y: t.y, r: s.radius, col, t: 0, life: 1.0 });
+      hitArea(t.x, t.y, s.radius, s, m => { m.stunT = s.stun; });
+      Sfx.play('quake'); break;
+    }
+    case 'pierce': {
+      const x1 = p.x + Math.cos(a0) * s.range, y1 = p.y + Math.sin(a0) * s.range;
+      for (const m of G.monsters) if (!m.dead && segDist(m, p.x, p.y, x1, y1) <= s.width) hitMonster(m, skillRoll(s));
+      G.fx.push({ type: 'pierce', x: p.x, y: p.y, dir: a0, len: s.range, col, t: 0, life: 0.5 });
+      Sfx.play('pierce'); break;
+    }
+    case 'buff': {
+      if (!p.buffs) p.buffs = {};
+      p.buffs[s.buff] = s.dur;
+      if (s.buff === 'vigor') { const old = ST.maxHp; refresh(); p.hp += ST.maxHp - old; }
+      if (s.buff === 'egida') G.fx.push({ type: 'shield', follow: true, x: p.x, y: p.y, col, t: 0, life: s.dur, buff: 'egida' });
+      G.fx.push({ type: 'pillar', follow: true, x: p.x, y: p.y, col, t: 0, life: 1.4 });
+      UI.msg(`${s.name} activo durante ${s.dur} s.`, 'good');
+      Sfx.play('buff'); break;
+    }
+    case 'bolt': {
+      G.proj.push({ x: p.x, y: p.y, vx: Math.cos(a0) * 11, vy: Math.sin(a0) * 11, dmg: null, skill: s, col, kind: 'fire', aoe: s.radius, life: s.range / 11 });
+      Sfx.play('fire'); break;
+    }
+    case 'wave': {
+      G.proj.push({ x: p.x, y: p.y, vx: Math.cos(a0) * 8, vy: Math.sin(a0) * 8, skill: s, col, kind: 'wave', pierce: true, hit: new Set(), width: s.width, life: s.range / 8, ground: true });
+      Sfx.play('wave'); break;
+    }
+    case 'frost': {
+      const t = aimPoint(s.range);
+      G.fx.push({ type: 'frost', x: t.x, y: t.y, r: s.radius, col, t: 0, life: 1.2 });
+      hitArea(t.x, t.y, s.radius, s, m => { m.slowT = s.slow; });
+      Sfx.play('ice'); break;
+    }
+    case 'meteor': {
+      const t = aimPoint(s.range);
+      for (let k = 0; k < s.count; k++) {
+        const a = Math.random() * 6.28, r = k === 0 ? 0 : rand(0.6, s.radius);
+        const mx = t.x + Math.cos(a) * r, my = t.y + Math.sin(a) * r, delay = k * 0.18;
+        G.fx.push({ type: 'meteor', x: mx, y: my, col, t: -delay, life: 0.55 });
+        G.pending.push({ t: delay + 0.55, x: mx, y: my, r: 1.4, s, fx: 'blast', col, sfx: 'boom' });
+      }
+      Sfx.play('meteor'); break;
+    }
+    case 'spirits': {
+      if (!p.buffs) p.buffs = {};
+      p.buffs.spirits = s.dur; G.spiritSkill = s; G.spiritTick = 0;
+      G.fx.push({ type: 'spirits', follow: true, x: p.x, y: p.y, r: s.radius, col, t: 0, life: s.dur });
+      Sfx.play('spirit'); break;
+    }
+    case 'multi': {
+      for (let k = 0; k < s.count; k++) {
+        const a = a0 + (k - (s.count - 1) / 2) * s.spread;
+        G.proj.push({ x: p.x, y: p.y, vx: Math.cos(a) * 15, vy: Math.sin(a) * 15, skill: s, col, kind: 'arrow', glow: true, life: 0.62 });
+      }
+      Sfx.play('arrow3'); break;
+    }
+    case 'icearrow': {
+      G.proj.push({ x: p.x, y: p.y, vx: Math.cos(a0) * 15, vy: Math.sin(a0) * 15, skill: s, col, kind: 'icearrow', slow: s.slow, life: 0.65 });
+      Sfx.play('ice'); break;
+    }
+    case 'pierceArrow': {
+      G.proj.push({ x: p.x, y: p.y, vx: Math.cos(a0) * 17, vy: Math.sin(a0) * 17, skill: s, col, kind: 'parrow', pierce: true, hit: new Set(), life: s.range / 17 });
+      Sfx.play('pierce'); break;
+    }
+    case 'heal': {
+      if (!p.buffs) p.buffs = {};
+      const amt = Math.round(ST.maxHp * 0.25 + p.stats.ene * 2);
+      p.hp = Math.min(ST.maxHp, p.hp + amt); p.buffs.bosque = s.dur; refresh();
+      addText(p.x, p.y, `+${amt}`, '#69f0ae', 16, -60);
+      G.fx.push({ type: 'heal', follow: true, x: p.x, y: p.y, col, t: 0, life: 1.6 });
+      Sfx.play('heal'); break;
+    }
+    case 'rain': {
+      const t = aimPoint(s.range);
+      G.fx.push({ type: 'rain', x: t.x, y: t.y, r: s.radius, col, t: 0, life: 1.6 });
+      for (let k = 0; k < s.ticks; k++) G.pending.push({ t: 0.25 + k * 0.22, x: t.x, y: t.y, r: s.radius, s });
+      Sfx.play('rain'); break;
+    }
+    case 'summon': {
+      G.pet = { x: p.x - 0.8, y: p.y + 0.4, t: s.dur, life: s.dur, atkCd: 0, target: null, dir: 0, moving: false, s, born: 0 };
+      G.fx.push({ type: 'pillar', x: G.pet.x, y: G.pet.y, col, t: 0, life: 1.2 });
+      UI.msg('Un lobo espectral responde a tu llamada.', 'good');
+      Sfx.play('summon'); break;
+    }
+  }
+}
+
+function updateSkills(dt) {
+  const p = G.p;
+  if (p.cds) for (let i = 0; i < p.cds.length; i++) if (p.cds[i] > 0) p.cds[i] -= dt;
+  if (p.buffs) for (const k of Object.keys(p.buffs)) {
+    p.buffs[k] -= dt;
+    if (p.buffs[k] <= 0) {
+      delete p.buffs[k];
+      if (k === 'vigor' || k === 'bosque') refresh();
+      const nm = { vigor: 'Vigor del Coloso', egida: 'Égida de Maná', bosque: 'Bendición del Bosque' }[k];
+      if (nm) UI.msg(`${nm} se ha disipado.`, 'info');
+    }
+  }
+  if (p.buffs && p.buffs.spirits > 0 && G.spiritSkill) {
+    G.spiritTick -= dt;
+    if (G.spiritTick <= 0) { G.spiritTick = G.spiritSkill.tick; hitArea(p.x, p.y, G.spiritSkill.radius, G.spiritSkill); }
+  }
+  for (let i = G.pending.length - 1; i >= 0; i--) {
+    const e = G.pending[i]; e.t -= dt; if (e.t > 0) continue;
+    G.pending.splice(i, 1);
+    hitArea(e.x, e.y, e.r, e.s);
+    if (e.fx) G.fx.push({ type: e.fx, x: e.x, y: e.y, r: e.r, col: e.col, t: 0, life: 0.6 });
+    if (e.sfx) Sfx.play(e.sfx);
+  }
+  const pet = G.pet;
+  if (pet) {
+    pet.t -= dt; pet.born += dt; pet.atkCd -= dt;
+    if (pet.t <= 0 || G.map.def.safe) { G.fx.push({ type: 'pillar', x: pet.x, y: pet.y, col: pet.s.color, t: 0, life: 0.8 }); G.pet = null; return; }
+    if (pet.target && (pet.target.dead || dist(pet.target, p) > 9)) pet.target = null;
+    if (!pet.target) {
+      let best = null, bd = 6.5;
+      for (const m of G.monsters) if (!m.dead) { const d = dist(m, p); if (d < bd) { bd = d; best = m; } }
+      pet.target = best;
+    }
+    pet.moving = false;
+    if (pet.target) {
+      const m = pet.target, d = dist(pet, m);
+      if (d > 1.0) { moveToward(pet, m.x, m.y, 5.2, dt); pet.moving = true; }
+      else { pet.dir = Math.atan2(m.y - pet.y, m.x - pet.x); if (pet.atkCd <= 0) { pet.atkCd = 0.85; pet.bite = 0.3; hitMonster(m, skillRoll(pet.s)); Sfx.play('hit'); } }
+    } else if (dist(pet, p) > 2.0) { moveToward(pet, p.x - 0.8, p.y + 0.5, 5.0, dt); pet.moving = true; }
+    pet.bite = Math.max(0, (pet.bite || 0) - dt);
   }
 }
 
@@ -351,7 +535,8 @@ function monsterHit(m) {
   const p = G.p;
   if (Math.random() * 100 < ST.dodge) { addText(p.x, p.y, 'Esquivado', '#b0bec5', 12, -55); return; }
   const r = rand(m.d.dmg[0], m.d.dmg[1]);
-  const dmg = Math.max(1, Math.round((r - ST.def * 0.5) * (1 - ST.absorb)));
+  let dmg = Math.max(1, Math.round((r - ST.def * 0.5) * (1 - ST.absorb)));
+  if (p.buffs && p.buffs.egida > 0 && p.mp > 0) { const a = Math.min(Math.round(dmg * 0.35), Math.floor(p.mp)); dmg -= a; p.mp -= a; }
   p.hp -= dmg; G.hurt = 0.25;
   addText(p.x, p.y, `-${dmg}`, '#ff5252', 14, -55);
   Sfx.play('hurt');
@@ -443,7 +628,7 @@ function playerDie() {
 // ------------------------------------------------------------
 function updatePlayer(dt) {
   const p = G.p;
-  p.atkCd -= dt; p.skillCd -= dt; p.anim = Math.max(0, (p.anim || 0) - dt);
+  p.atkCd -= dt; p.skillCd -= dt; updateSkills(dt); if (G.state !== 'play') return; p.anim = Math.max(0, (p.anim || 0) - dt);
   const spd = 4.2 * (p.eq.wings ? 1.2 : 1);
   let moving = false;
   const kw = (G.keys.w ? 1 : 0) - (G.keys.s ? 1 : 0);
@@ -502,13 +687,15 @@ function updateMonsters(dt) {
   for (const m of G.monsters) {
     if (m.dead) { m.respawn -= dt; if (m.respawn <= 0) respawnMonster(m); continue; }
     m.atkCd -= dt; m.hitFlash = Math.max(0, m.hitFlash - dt); m.anim += dt;
+    if (m.slowT > 0) m.slowT -= dt;
+    if (m.stunT > 0) { m.stunT -= dt; m.moving = false; continue; }
     const d = m.d, dp = dist(m, p), dh = Math.hypot(m.x - m.hx, m.y - m.hy);
-    const aggroR = d.aggroR || 5, range = (d.size || 0.8) * 0.6 + 0.8, spd = d.speed || 1.8;
+    const aggroR = d.aggroR || 5, range = (d.size || 0.8) * 0.6 + 0.8, spd = (d.speed || 1.8) * (m.slowT > 0 ? 0.4 : 1);
     if (m.aggro && (dp > aggroR * 2.5 || dh > 16 || !alive)) m.aggro = false;
     if (alive && !m.aggro && dp < aggroR) m.aggro = true;
     if (m.aggro) {
       if (dp > range) { moveToward(m, p.x, p.y, spd, dt); m.moving = true; }
-      else { m.moving = false; m.dir = Math.atan2(p.y - m.y, p.x - m.x); if (m.atkCd <= 0) { m.atkCd = d.boss ? 1.1 : 1.4; monsterHit(m); } }
+      else { m.moving = false; m.dir = Math.atan2(p.y - m.y, p.x - m.x); if (m.atkCd <= 0) { m.atkCd = (d.boss ? 1.1 : 1.4) * (m.slowT > 0 ? 1.6 : 1); monsterHit(m); } }
     } else {
       m.wt -= dt;
       if (dh > 10) { m.wx = m.hx; m.wy = m.hy; }
@@ -520,6 +707,18 @@ function updateMonsters(dt) {
   }
 }
 
+function projHit(pr, m) {
+  const r = pr.dmg || skillRoll(pr.skill);
+  hitMonster(m, r);
+  if (pr.slow) { m.slowT = pr.slow; G.fx.push({ type: 'frost', x: m.x, y: m.y, r: 0.9, col: pr.col, t: 0, life: 0.7 }); }
+}
+function projEnd(pr) {
+  if (pr.aoe) {
+    hitArea(pr.x, pr.y, pr.aoe, pr.skill);
+    G.fx.push({ type: 'blast', x: pr.x, y: pr.y, r: pr.aoe, col: pr.col, t: 0, life: 0.55 });
+    Sfx.play('boom');
+  }
+}
 function updateProjectiles(dt) {
   for (let i = G.proj.length - 1; i >= 0; i--) {
     const pr = G.proj[i]; pr.life -= dt; let done = pr.life <= 0;
@@ -533,10 +732,15 @@ function updateProjectiles(dt) {
       }
     } else {
       pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.a = Math.atan2(pr.vy, pr.vx);
-      if (!walkable(pr.x, pr.y)) done = true;
-      for (const m of G.monsters) if (!m.dead && Math.hypot(m.x - pr.x, m.y - pr.y) < 0.6) { hitMonster(m, pr.dmg); done = true; break; }
+      if (!walkable(pr.x, pr.y) && !pr.ground) done = true;
+      if (pr.pierce) {
+        const wd = pr.width || 0.6;
+        for (const m of G.monsters) if (!m.dead && !pr.hit.has(m) && Math.hypot(m.x - pr.x, m.y - pr.y) < wd) { pr.hit.add(m); projHit(pr, m); }
+      } else {
+        for (const m of G.monsters) if (!m.dead && Math.hypot(m.x - pr.x, m.y - pr.y) < 0.6) { if (!pr.aoe) projHit(pr, m); done = true; break; }
+      }
     }
-    if (done) G.proj.splice(i, 1);
+    if (done) { projEnd(pr); G.proj.splice(i, 1); }
   }
 }
 
@@ -689,6 +893,7 @@ function startGame(p) {
   G.selGem = null; G.forgeSel = null; G.sellMode = false;
   UI.closeAll();
   const log = $('#log'); if (log) log.innerHTML = '';
+  p.cds = []; p.buffs = {}; p.selSkill = 0; G.pet = null; G.pending = [];
   G.p = p; refresh(); if (p.hp <= 1) { p.hp = ST.maxHp; p.mp = ST.maxMp; }
   G.state = 'play';
   $('#death').classList.add('hidden');
@@ -756,7 +961,7 @@ addEventListener('keydown', e => {
   if (k === 'w' || k === 'a' || k === 's' || k === 'd') G.keys[k] = true;
   else if (k === 'q') usePotion('hp');
   else if (k === 'e') usePotion('mp');
-  else if (k === '1') castSkill();
+  else if (k >= '1' && k <= '6' && k.length === 1) castSkill(+k - 1);
   else if (k === 'c') UI.toggle('char');
   else if (k === 'i' || k === 'v') UI.toggle('inv');
   else if (k === 'h') UI.toggle('guide');

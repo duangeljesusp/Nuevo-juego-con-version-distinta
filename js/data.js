@@ -17,9 +17,7 @@ const CLASSES = {
     base: { str: 28, agi: 20, vit: 25, ene: 10 },
     hpPerVit: 3, hpPerLvl: 2, mpPerEne: 1, speedK: 6,
     range: 1.5, ranged: false, weapon: 'espada',
-    main: 'Fuerza',
-    skill: { name: 'Golpe Giratorio', mana: 12, cd: 2.2, type: 'spin', radius: 2.3, mult: 1.7, color: '#ff7043',
-      desc: 'Daña a todos los enemigos a tu alrededor.' }
+    main: 'Fuerza'
   },
   hechicero: {
     name: 'Hechicero', icon: '🔮', color: '#5e35b1',
@@ -27,21 +25,66 @@ const CLASSES = {
     base: { str: 18, agi: 18, vit: 15, ene: 30 },
     hpPerVit: 1.5, hpPerLvl: 1, mpPerEne: 2.5, speedK: 5,
     range: 6, ranged: true, proj: '#7fd3ff', weapon: 'baculo',
-    main: 'Energía',
-    skill: { name: 'Nova Arcana', mana: 22, cd: 2.8, type: 'nova', radius: 2.6, mult: 2.3, range: 7, color: '#7c4dff',
-      desc: 'Explosión mágica donde apuntes con el ratón.' }
+    main: 'Energía'
   },
   arquera: {
-    name: 'Arquera', icon: '🏹', color: '#2e7d32',
-    desc: 'Ataca desde lejos y muy rápido. Su daño crece con la Agilidad.',
+    name: 'Elfa', icon: '🧚', color: '#2e7d32',
+    desc: 'Arquera élfica alada. Ataca desde lejos, cura y protege. Su daño crece con la Agilidad.',
     base: { str: 22, agi: 25, vit: 20, ene: 15 },
     hpPerVit: 2, hpPerLvl: 1.5, mpPerEne: 1.5, speedK: 7,
     range: 7, ranged: true, proj: '#f5e6a3', weapon: 'arco',
-    main: 'Agilidad',
-    skill: { name: 'Lluvia de Flechas', mana: 14, cd: 1.8, type: 'multi', count: 5, mult: 1.2, color: '#ffe082',
-      desc: 'Dispara 5 flechas en abanico hacia el ratón.' }
+    main: 'Agilidad'
   }
 };
+
+// ----- Poderes por clase (v0.5) -----
+// type: lógica en game.js (castSkill) · efecto 3D en render3d.js (makeFx/makeProj) · sonido en engine.js (Sfx)
+// lvl: nivel de desbloqueo · mana: coste · cd: recarga (s) · mult: multiplicador del daño base · k: daño extra por punto del stat principal
+const CLASS_SKILLS = {
+  caballero: [
+    { id: 'tajo', name: 'Tajo Ascendente', icon: '🗡️', lvl: 1, mana: 8, cd: 1.2, type: 'cone', range: 2.5, arc: 1.9, mult: 1.6, k: 0.25, color: '#ffb74d',
+      desc: 'Tajo en arco hacia delante que golpea a todos los enemigos frente a ti.' },
+    { id: 'embestida', name: 'Embestida', icon: '💨', lvl: 5, mana: 12, cd: 4, type: 'dash', range: 4.5, width: 1.1, mult: 1.5, k: 0.3, color: '#ffe082',
+      desc: 'Te lanzas hacia el cursor y golpeas a todo lo que encuentras en el camino.' },
+    { id: 'torbellino', name: 'Torbellino de Acero', icon: '🌀', lvl: 10, mana: 16, cd: 2.5, type: 'spin', radius: 2.6, mult: 1.9, k: 0.3, color: '#ff7043',
+      desc: 'Giras con la espada y dañas a todos los enemigos a tu alrededor.' },
+    { id: 'sismo', name: 'Furia Sísmica', icon: '💥', lvl: 18, mana: 24, cd: 5, type: 'quake', range: 3, radius: 2.8, mult: 2.5, k: 0.4, stun: 0.9, color: '#ff8a3d',
+      desc: 'Golpeas el suelo: la tierra estalla en un área y aturde a los enemigos.' },
+    { id: 'estocada', name: 'Estocada Perforante', icon: '⚡', lvl: 28, mana: 28, cd: 4, type: 'pierce', range: 6.5, width: 0.9, mult: 3.0, k: 0.5, color: '#9be7ff',
+      desc: 'Estocada de energía que atraviesa a todos los enemigos en línea recta.' },
+    { id: 'vigor', name: 'Vigor del Coloso', icon: '❤️', lvl: 40, mana: 40, cd: 60, type: 'buff', buff: 'vigor', dur: 60, color: '#ffd54f',
+      desc: 'Vida máxima +20% (+1% por cada 10 de Vitalidad) durante 60 s.' }
+  ],
+  hechicero: [
+    { id: 'llama', name: 'Esfera de Llamas', icon: '🔥', lvl: 1, mana: 10, cd: 1.0, type: 'bolt', range: 8, radius: 1.3, mult: 1.8, k: 0.35, color: '#ff7a2a',
+      desc: 'Lanza una esfera de fuego que estalla al impactar.' },
+    { id: 'ola', name: 'Ola Arcana', icon: '🌊', lvl: 5, mana: 14, cd: 2.2, type: 'wave', range: 7.5, width: 1.3, mult: 1.7, k: 0.35, color: '#7c4dff',
+      desc: 'Una ola de energía recorre el suelo y atraviesa a todos los enemigos.' },
+    { id: 'escarcha', name: 'Prisión de Escarcha', icon: '❄️', lvl: 10, mana: 18, cd: 3.5, type: 'frost', range: 7, radius: 2.4, mult: 1.6, k: 0.35, slow: 3, color: '#8fe3ff',
+      desc: 'Cristales de hielo brotan donde apuntas: dañan y ralentizan 3 s.' },
+    { id: 'meteoros', name: 'Lluvia de Meteoros', icon: '☄️', lvl: 18, mana: 30, cd: 6, type: 'meteor', range: 8, radius: 2.8, count: 5, mult: 1.5, k: 0.3, color: '#ff5a1f',
+      desc: 'Cinco meteoros en llamas caen del cielo sobre la zona elegida.' },
+    { id: 'espiritus', name: 'Espíritus Errantes', icon: '👻', lvl: 28, mana: 34, cd: 9, type: 'spirits', radius: 2.9, dur: 6, tick: 0.5, mult: 0.8, k: 0.2, color: '#b388ff',
+      desc: 'Espíritus giran a tu alrededor durante 6 s y dañan a los enemigos cercanos.' },
+    { id: 'egida', name: 'Égida de Maná', icon: '🛡️', lvl: 40, mana: 30, cd: 45, type: 'buff', buff: 'egida', dur: 40, color: '#4fc3f7',
+      desc: 'Escudo arcano: el 35% del daño recibido se descuenta del maná durante 40 s.' }
+  ],
+  arquera: [
+    { id: 'triple', name: 'Flecha Triple', icon: '🏹', lvl: 1, mana: 6, cd: 0.8, type: 'multi', count: 3, spread: 0.2, mult: 1.3, k: 0.25, color: '#ffe082',
+      desc: 'Dispara tres flechas en abanico hacia el cursor.' },
+    { id: 'glacial', name: 'Flecha Glacial', icon: '🧊', lvl: 5, mana: 10, cd: 2.5, type: 'icearrow', mult: 1.7, k: 0.3, slow: 3, color: '#9be7ff',
+      desc: 'Flecha de hielo que congela al enemigo y lo ralentiza 3 s.' },
+    { id: 'perforante', name: 'Saeta Perforante', icon: '➶', lvl: 10, mana: 14, cd: 3, type: 'pierceArrow', range: 9, mult: 2.2, k: 0.35, color: '#b9f6ca',
+      desc: 'Saeta de luz que atraviesa a todos los enemigos en línea.' },
+    { id: 'bendicion', name: 'Bendición del Bosque', icon: '🌿', lvl: 18, mana: 22, cd: 20, type: 'heal', dur: 30, color: '#69f0ae',
+      desc: 'Te cura (25% de la vida + Energía×2) y aumenta tu defensa un 25% durante 30 s.' },
+    { id: 'tormenta', name: 'Tormenta de Saetas', icon: '🌧️', lvl: 28, mana: 30, cd: 6, type: 'rain', range: 8, radius: 2.6, ticks: 6, mult: 0.7, k: 0.2, color: '#fff59d',
+      desc: 'Una lluvia de flechas cae durante 1,4 s sobre la zona elegida.' },
+    { id: 'espiritu', name: 'Espíritu del Bosque', icon: '🐺', lvl: 40, mana: 45, cd: 40, type: 'summon', dur: 30, mult: 1.0, k: 0.25, color: '#76ff03',
+      desc: 'Invoca un lobo espectral que lucha a tu lado durante 30 s.' }
+  ]
+};
+for (const k in CLASS_SKILLS) CLASSES[k].skill = CLASS_SKILLS[k][0];
 
 // ----- Equipo -----
 const TIER_REQ = [1, 12, 30, 55, 85];

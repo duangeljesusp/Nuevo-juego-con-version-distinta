@@ -42,7 +42,12 @@ kbd { font-family: inherit; }
 .rslot.empty:hover { border-color: #ffb74d; color: #ffe0b2; background: rgba(255, 183, 77, 0.08); }
 .rslot.empty span { font-size: 24px; line-height: 1; }
 .rslot.empty small { font-size: 11px; }
-#class-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
+.create-row { display: flex; gap: 14px; margin-bottom: 14px; align-items: stretch; }
+#char-preview { flex: 0 0 200px; position: relative; border: 2px solid #3a3450; border-radius: 12px; overflow: hidden; min-height: 250px;
+  background: radial-gradient(ellipse at 50% 35%, #2f4a3c 0%, #141a22 70%, #0b0a12 100%); }
+#preview3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#preview-name { position: absolute; left: 0; right: 0; bottom: 6px; font-family: Georgia, serif; font-size: 13px; color: #ffe0b2; text-shadow: 0 1px 2px #000; pointer-events: none; }
+#class-cards { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .ccard { background: rgba(20, 18, 30, 0.85); border: 2px solid #3a3450; border-radius: 12px; padding: 14px 12px; cursor: pointer;
   transition: transform .15s, border-color .15s, box-shadow .15s; }
 .ccard:hover { transform: translateY(-3px); }
@@ -101,6 +106,23 @@ button.big:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5)
 .hbtn.skill { color: #ffcc80; }
 .hbtn.skill.nomana { color: #555; }
 #skill-cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.7); }
+.skills { display: flex; gap: 5px; }
+.sk { width: 42px; height: 42px; background: rgba(16, 13, 10, 0.92); border: 2px solid #5a4a34; border-radius: 7px; position: relative;
+  display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: pointer; overflow: hidden; }
+.sk:hover { border-color: #ffb74d; }
+.sk.sel { border-color: var(--sc, #ffd54f); box-shadow: 0 0 10px var(--sc, #ffd54f); }
+.sk.lock { filter: grayscale(1) brightness(0.45); }
+.sk.nomana .ic { opacity: 0.35; }
+.sk kbd { position: absolute; left: 3px; top: 0; font-size: 10px; color: #d7ccc8; text-shadow: 0 1px 1px #000; z-index: 2; }
+.sk small { position: absolute; right: 2px; bottom: 0; font-size: 9px; color: #ffcc80; z-index: 2; }
+.sk .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.72); z-index: 1; }
+.sk-list { margin-top: 10px; border-top: 1px solid #3d3324; padding-top: 8px; }
+.sk-list h4 { color: #ffcc80; font-family: Georgia, serif; font-size: 14px; margin-bottom: 6px; }
+.sk-row { display: flex; gap: 8px; align-items: flex-start; padding: 5px 4px; border-radius: 6px; font-size: 12px; }
+.sk-row.lock { opacity: 0.5; }
+.sk-row.sel { background: rgba(255, 213, 79, 0.08); }
+.sk-row .si { font-size: 20px; width: 26px; text-align: center; }
+.sk-row b { color: #fff; } .sk-row .meta { color: #a1887f; font-size: 11px; } .sk-row p { color: #cfc6b8; margin-top: 2px; max-width: 290px; }
 #btn-char.alert { border-color: #ffd54f; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 14px #ffd54f; } }
 .exp { width: 420px; height: 16px; background: #1a1510; border: 2px solid #6b5a3e; border-radius: 8px; position: relative; overflow: hidden; }
@@ -198,4 +220,4 @@ button.big:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5)
 .tt-dim { color: #8d8170; } .tt-bad { color: #ff8a80; font-weight: 600; } .tt-opt { color: #82b1ff; } .tt-exc { color: #76ff03; } .tt-price { color: #ffd54f; margin-top: 4px; }
 #gemcursor { position: fixed; z-index: 90; pointer-events: none; background: rgba(0, 0, 0, 0.8); padding: 4px 8px; border-radius: 4px; font-size: 12px; color: #ffe0b2; }
 
-@media (max-width: 760px) { .roster-grid { grid-template-columns: repeat(2, 1fr); } #class-cards { grid-template-columns: 1fr; } .exp { width: 260px; } #log { width: 90vw; } }
+@media (max-width: 760px) { .roster-grid { grid-template-columns: repeat(2, 1fr); } #class-cards { grid-template-columns: 1fr; } .create-row { flex-direction: column; } #char-preview { flex-basis: 240px; } .exp { width: 260px; } #log { width: 90vw; } }

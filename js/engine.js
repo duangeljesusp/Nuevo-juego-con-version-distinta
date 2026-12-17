@@ -38,8 +38,39 @@ const Sfx = {
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
   },
+  // ráfaga de ruido filtrado (golpes, explosiones, viento)
+  noise(d, v = 0.08, f = 800, delay = 0, f2 = null, q = 0.8) {
+    const ac = this.ac; if (!ac || this.muted) return;
+    const t = ac.currentTime + delay, n = Math.max(1, Math.floor(ac.sampleRate * d));
+    if (!this._nb || this._nb.length < n) {
+      this._nb = ac.createBuffer(1, Math.floor(ac.sampleRate * 2), ac.sampleRate);
+      const a = this._nb.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1;
+    }
+    const src = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = this._nb; fl.type = 'bandpass'; fl.Q.value = q; fl.frequency.setValueAtTime(f, t);
+    if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    src.connect(fl).connect(g).connect(ac.destination); src.start(t); src.stop(t + d + 0.02);
+  },
   play(n) {
     switch (n) {
+      // ----- poderes -----
+      case 'slash': this.noise(0.18, 0.12, 2400, 0, 600, 1.2); this.tone(420, 0.12, 'triangle', 0.03, 0, 180); break;
+      case 'dash': this.noise(0.35, 0.1, 500, 0, 2500, 0.7); this.tone(200, 0.3, 'sawtooth', 0.03, 0, 90); break;
+      case 'whirl': [0, 0.09, 0.18].forEach(d => this.noise(0.16, 0.09, 1800, d, 500, 1.1)); this.tone(300, 0.35, 'triangle', 0.03, 0, 600); break;
+      case 'quake': this.noise(0.7, 0.2, 180, 0, 50, 0.6); this.tone(70, 0.6, 'sine', 0.12, 0, 35); break;
+      case 'pierce': this.tone(1600, 0.25, 'sawtooth', 0.035, 0, 400); this.noise(0.2, 0.07, 3000, 0, 1200, 2); break;
+      case 'buff': [392, 523, 659, 784].forEach((f, i) => this.tone(f, 0.5, 'triangle', 0.05, i * 0.08)); break;
+      case 'fire': this.noise(0.4, 0.1, 900, 0, 300, 0.7); this.tone(260, 0.3, 'sawtooth', 0.025, 0, 140); break;
+      case 'boom': this.noise(0.55, 0.18, 400, 0, 60, 0.5); this.tone(90, 0.45, 'sine', 0.1, 0, 40); break;
+      case 'wave': this.noise(0.6, 0.08, 300, 0, 1400, 0.9); this.tone(180, 0.5, 'sine', 0.05, 0, 520); break;
+      case 'ice': [1800, 2400, 3100].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.035, i * 0.05)); this.noise(0.3, 0.06, 5000, 0, 2000, 3); break;
+      case 'meteor': this.noise(0.9, 0.08, 2000, 0, 200, 0.8); break;
+      case 'spirit': [600, 750, 900].forEach((f, i) => this.tone(f, 0.8, 'sine', 0.035, i * 0.12, f * 0.7)); break;
+      case 'arrow3': [0, 0.04, 0.08].forEach(d => this.noise(0.12, 0.07, 1500, d, 700, 1.5)); break;
+      case 'heal': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.6, 'sine', 0.045, i * 0.1)); this.noise(0.8, 0.03, 4000, 0, 6000, 2); break;
+      case 'rain': for (let i = 0; i < 8; i++) this.noise(0.1, 0.05, 1200 + i * 150, 0.2 + i * 0.15, 500, 1.5); break;
+      case 'summon': this.tone(220, 0.9, 'sawtooth', 0.04, 0, 440); this.tone(330, 0.9, 'sine', 0.05, 0.1, 660); this.noise(0.6, 0.05, 600, 0.2, 200, 0.7); break;
       case 'gem': [1046, 1318, 1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.07, i * 0.07)); break;
       case 'drop': this.tone(220, 0.12, 'square', 0.035); break;
       case 'zen': this.tone(1500, 0.06, 'square', 0.025); this.tone(2000, 0.08, 'square', 0.025, 0.05); break;

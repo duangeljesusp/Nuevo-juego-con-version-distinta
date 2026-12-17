@@ -33,7 +33,10 @@
         </div>
       </div>
       <div id="roster-divider" class="or">Crear personaje nuevo (5 espacios libres)</div>
-      <div id="class-cards"></div>
+      <div class="create-row">
+        <div id="char-preview"><canvas id="preview3d"></canvas><span id="preview-name"></span></div>
+        <div id="class-cards"></div>
+      </div>
       <div id="sex-select" class="sex-row" role="group" aria-label="Sexo del personaje">
         <span class="sex-lbl">Sexo:</span>
         <button type="button" class="sex-btn sel" data-sex="m">♂ Hombre</button>
@@ -45,7 +48,7 @@
       </div>
       <div id="name-err"></div>
       <div id="loading">Cargando motor 3D…</div>
-      <p class="credits">WASD o clic izq.: caminar · Q / E: pociones · Flechas ←/→ o botón central: girar la cámara · Rueda: zoom.<br>Proyecto original inspirado en los ARPG/MMORPG clásicos. Puedes guardar hasta 5 personajes en este navegador.</p>
+      <p class="credits">WASD o clic izq.: caminar · 1-6: poderes (clic der.: el seleccionado) · Q / E: pociones · Flechas ←/→ o botón central: girar la cámara · Rueda: zoom.<br>Proyecto original inspirado en los ARPG/MMORPG clásicos. Puedes guardar hasta 5 personajes en este navegador.</p>
     </div>
   </div>
 
@@ -56,10 +59,10 @@
     <div id="bar">
       <div class="orb hp" data-hud="hp" title="Vida (Q para poción)"><div id="hp-fill" class="fill"></div><span id="hp-txt"></span></div>
       <div class="center">
+        <div id="skillbar" class="skills" title="Poderes: teclas 1-6 · clic derecho usa el seleccionado"></div>
         <div class="slots">
           <div class="hbtn" data-hud="hp" title="Poción Roja (Q)"><span class="pot-ico" style="--c:#e53935"></span><b id="pot-hp-n">0</b><kbd>Q</kbd></div>
           <div class="hbtn" data-hud="mp" title="Poción Azul (E)"><span class="pot-ico" style="--c:#1e88e5"></span><b id="pot-mp-n">0</b><kbd>E</kbd></div>
-          <div class="hbtn skill" id="skill-btn" data-hud="skill" title="Habilidad (clic derecho o 1)">✸<div id="skill-cd"></div><kbd>1</kbd></div>
           <div class="hbtn" id="btn-char" data-hud="char" title="Personaje (C)">👤<kbd>C</kbd></div>
           <div class="hbtn" data-hud="inv" title="Inventario (I)">🎒<kbd>I</kbd></div>
           <div class="hbtn" data-hud="guide" title="Guía (H)">❔<kbd>H</kbd></div>
