@@ -717,7 +717,30 @@ function attachWeapon(Hm, w) {
   const gold = M(tier >= 2 ? 0xd4a945 : 0x8a7a68, { m: 1, r: tier >= 2 ? 0.28 : 0.4 });
   const leather = M(0x3a2418, { r: 0.7, map: ASSETS.tex.leather || null });
   let glowM = steel;
-  if (w.wtype === 'espada') {
+  const gear = MODELS.gear || {};
+  const gearSword = w.wtype === 'espada' && Hm.kind === 'real' && gear['espada' + Math.min(4, tier)];
+  const gearStaff = w.wtype === 'baculo' && Hm.kind === 'real' && gear.baculo;
+  if (gearSword || gearStaff) {
+    // armas élficas realistas (Polyy.AI, CC0): empuñadura en la mano, hoja/cabeza hacia +Y
+    const g = new THREE.Group(); Hm.handR.add(g);
+    const mdl = (gearSword || gearStaff).clone(true);
+    const len = gearSword ? 1.02 + tier * 0.07 : 1.85; mdl.scale.multiplyScalar(len);
+    g.add(mdl);
+    glowM = null;
+    mdl.traverse(c => { if (c.isMesh) { c.material = c.material.clone(); c.castShadow = true; if (!glowM) glowM = c.material; } });
+    glowM.emissive = glowM.emissive || new THREE.Color(0); glowM.emissiveMap = glowM.map;
+    glowM.userData.base = { c: new THREE.Color(0x000000), i: 0 };
+    if (gearSword) Hm.wAim = { g, axis: [0, 1, 0], dir: [0.12, -0.45, 0.88], up: [1, 0, 0] };
+    else {
+      Hm.wAim = { g, axis: [0, 1, 0], dir: [0.05, 1, 0.12], up: [0, 0, 1] };
+      // cristal luminoso sobre la cabeza del báculo (color según el nivel)
+      const col = w.orb ?? ORB_COL[tier] ?? 0x90caf9;
+      const cm = new THREE.MeshPhysicalMaterial({ color: col, emissive: col, emissiveIntensity: 1.6, roughness: 0.05, metalness: 0, transmission: 0.35, thickness: 0.2, ior: 1.6, clearcoat: 1 });
+      cm.userData.base = { c: cm.emissive.clone(), i: 1.6 };
+      const cr = mesh(new THREE.OctahedronGeometry(0.05, 0), cm, 0, len * 0.62, 0, g, false); cr.scale.set(0.8, 1.4, 0.8);
+      glowM = cm;
+    }
+  } else if (w.wtype === 'espada') {
     const g = new THREE.Group();
     if (Hm.kind === 'real') { Hm.wAim = { g, axis: [0, 1, 0], dir: [0.12, -0.45, 0.88], up: [1, 0, 0] }; }
     else g.rotation.x = Math.PI / 2 - 0.5;
@@ -779,6 +802,20 @@ function wingShape() {
   s.bezierCurveTo(0.4, -0.22, 0.25, -0.2, 0, -0.12); return s;
 }
 function attachWings(Hm, w) {
+  const aw = MODELS.gear && MODELS.gear.alas_angel;
+  if (aw && Hm.backA) {
+    // alas de ángel de plumas (Mint, CC0); Alas del Fénix: mismas plumas teñidas de fuego
+    const fen = w.tier === 1, gl = (w.lvl || 0) * 0.05;
+    const k = 1.9 / aw.size.x;
+    Hm.wings = [];
+    aw.halves.forEach((h, i) => {
+      const sx = i === 0 ? -1 : 1, piv = new THREE.Group(); piv.position.set(sx * 0.05, 0.08, -0.15); Hm.backA.add(piv);
+      const c = h.clone(true); c.scale.setScalar(k); c.position.set(0, -0.1, -0.05);
+      c.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (fen) { o.material.color.set(0xffa060); o.material.emissive = new THREE.Color(0xff4a12); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.9 + gl; } else if (gl) { o.material.emissive = new THREE.Color(0xbfe3ff); o.material.emissiveIntensity = gl * 0.4; } } });
+      piv.add(c); Hm.wings.push({ piv, s: sx });
+    });
+    return;
+  }
   const geo = new THREE.ShapeGeometry(wingShape(), 18);
   const fen = w.tier === 1, gl = (w.lvl || 0) * 0.05;
   const outer = fen ? M(0xff5a1f, { e: 0xff3a0a, ei: 1.6 + gl, ds: true, r: 0.5, t: true, op: 0.96 })
@@ -876,7 +913,7 @@ function animHumanoid(Hm, s, dt, t) {
     else { aL = -1.5; aR = -1.4; }
   }
   Hm.arms[0].rotation.x = aR; Hm.arms[0].rotation.z = zR; Hm.arms[1].rotation.x = aL;
-  if (Hm.wings) for (const wg of Hm.wings) wg.piv.rotation.y = wg.s * (0.5 + Math.sin(t * 3.2) * 0.28);
+  if (Hm.wings) for (const wg of Hm.wings) wg.piv.rotation.y = wg.fairy ? wg.s * (0.55 + Math.sin(t * 8.5 + wg.ph) * 0.38) : wg.s * (0.5 + Math.sin(t * 3.2) * 0.28);
   if (Hm.cape) Hm.cape.rotation.x = 0.12 + mv * 0.35 + Math.sin(t * 3) * 0.04;
   if (Hm.aura) { Hm.aura.rotation.z += dt; Hm.aura.material.opacity = 0.4 + Math.sin(t * 3) * 0.12; }
   if (Hm.weaponMat) {
@@ -962,7 +999,7 @@ function retargetSkeletonClip(clip, srcScene, srcRotY, tgtScene, tgtRotY, opts =
     tClone.updateMatrixWorld(true);
   }
 
-  const srcRef = {}, srcPW = {}, tgtRef = {}, tgtPW = {}, tgtNames = {};
+  const srcRef = {}, srcPW = {}, tgtRef = {}, tgtPW = {}, tgtNames = {}, nm = opts.nameMap || {};
   sClone.traverse(o => {
     if (!o.isBone) return;
     const key = o.name.replace(/^mixamorig:?/, '');
@@ -983,15 +1020,15 @@ function retargetSkeletonClip(clip, srcScene, srcRotY, tgtScene, tgtRotY, opts =
   for (const tr of out.tracks) {
     if (!tr.name.endsWith('.quaternion')) continue;
     const rawBone = tr.name.slice(0, -'.quaternion'.length);
-    const key = rawBone.replace(/^mixamorig:?/, '');
-    if (!tgtNames[key] || !srcRef[key]) continue;
+    const key = rawBone.replace(/^mixamorig:?/, ''), tk = nm[key] || key;
+    if (!tgtNames[tk] || !srcRef[key]) continue;
     const nt = tr.clone();
-    nt.name = tgtNames[key] + '.quaternion';
+    nt.name = tgtNames[tk] + '.quaternion';
     const v = nt.values;
     const sRefInv = srcRef[key].clone().invert();
     const sPW = srcPW[key], sPWInv = sPW.clone().invert();
-    const tPW = tgtPW[key], tPWInv = tPW.clone().invert();
-    const tRef = tgtRef[key];
+    const tPW = tgtPW[tk], tPWInv = tPW.clone().invert();
+    const tRef = tgtRef[tk];
     for (let i = 0; i < v.length; i += 4) {
       qSrc.set(v[i], v[i + 1], v[i + 2], v[i + 3]);
       dqW.copy(qSrc).multiply(sRefInv);
@@ -1005,28 +1042,125 @@ function retargetSkeletonClip(clip, srcScene, srcRotY, tgtScene, tgtRotY, opts =
   return out;
 }
 
+// Modelos realistas v0.5 (CC0, Grab3D): un personaje riggeado por clase y sexo; mismos huesos tipo Mixamo
+const HERO_KEYS = ['caballero_m', 'caballero_f', 'hechicero_m', 'hechicero_f', 'arquera_m', 'arquera_f'];
+// Grab3D llama Spine02/Spine01/Spine/neck a lo que Mixamo llama Spine/Spine1/Spine2/Neck
+const G3D_MAP = { Spine: 'Spine02', Spine1: 'Spine01', Spine2: 'Spine', Neck: 'neck' };
+// Ajuste de pose de reposo por modelo (brazos pegados al cuerpo en idle)
+const HERO_POSE = {
+  caballero_m: { relax: 0.62, elbow: -0.18 }, caballero_f: { relax: 0.6, elbow: -0.16 },
+  hechicero_m: { relax: 0.78, elbow: -0.2 }, hechicero_f: { relax: 0.6, elbow: -0.16 },
+  arquera_m: { relax: 0.58, elbow: -0.16 }, arquera_f: { relax: 0.5, elbow: -0.14 }
+};
+function inPlace(clip) {
+  // quita el desplazamiento horizontal de la cadera (el juego mueve al personaje)
+  const k = clip.clone();
+  k.tracks = k.tracks.filter(t => !t.name.endsWith('.position') || /Hips\.position$/.test(t.name));
+  for (const t of k.tracks) if (t.name.endsWith('.position')) { const v = t.values, x0 = v[0], z0 = v[2]; for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; } }
+  return k;
+}
 async function loadModels() {
-  // Personajes humanos riggeados; se cargan igual en línea (assets/) u offline (window.__ASSETS, sin fetch)
+  // Personajes riggeados; se cargan igual en línea (assets/) u offline (window.__ASSETS, sin fetch)
   const get = f => loadBytes(f).then(parseGLB);
-  const [s, hm, hf] = await Promise.all([get('Soldier.glb'), get('HeroMale.glb'), get('Michelle.glb')]);
+  const s = await get('Soldier.glb');
   const sClips = {}; for (const c of s.animations) sClips[c.name.toLowerCase()] = c;
   MODELS.soldier = prepModel(s.scene, sClips, Math.PI);
-
-  // Hombre humano realista (HeroMale.glb): brazos pegados de forma natural al cuerpo en idle y walk/run
-  const maleClips = {
-    idle: retargetSkeletonClip(sClips.idle, s.scene, Math.PI, hm.scene, 0, { srcRefClip: sClips.idle, relaxTargetArms: 0.56, elbowBend: -0.14 }),
-    walk: retargetSkeletonClip(sClips.walk, s.scene, Math.PI, hm.scene, 0, { alignArms: true, tuckArms: 0.12 }),
-    run: retargetSkeletonClip(sClips.run, s.scene, Math.PI, hm.scene, 0, { alignArms: true, tuckArms: 0.12 })
-  };
-  MODELS.male = prepModel(hm.scene, maleClips, 0);
-
-  // Mujer humana realista (Michelle.glb): brazos pegados de forma natural al cuerpo en idle y walk/run
-  const femaleClips = {
-    idle: retargetSkeletonClip(sClips.idle, s.scene, Math.PI, hf.scene, 0, { srcRefClip: sClips.idle, relaxTargetArms: 1.30, elbowBend: -0.16 }),
-    walk: retargetSkeletonClip(sClips.walk, s.scene, Math.PI, hf.scene, 0, { alignArms: true, tuckArms: 0.10 }),
-    run: retargetSkeletonClip(sClips.run, s.scene, Math.PI, hf.scene, 0, { alignArms: true, tuckArms: 0.10 })
-  };
-  MODELS.female = prepModel(hf.scene, femaleClips, 0);
+  MODELS.heroes = {}; MODELS.npc = {}; MODELS.gear = {};
+  await Promise.all(HERO_KEYS.map(k => get('chars/' + k + '.glb').then(g => {
+    const own = {}; for (const c of g.animations) own[c.name.toLowerCase()] = inPlace(c);
+    const pose = HERO_POSE[k];
+    const clips = {
+      idle: retargetSkeletonClip(sClips.idle, s.scene, Math.PI, g.scene, 0, { srcRefClip: sClips.idle, relaxTargetArms: pose.relax, elbowBend: pose.elbow, nameMap: G3D_MAP }),
+      walk: own.walk, run: own.run || own.walk
+    };
+    const m = prepModel(g.scene, clips, 0); m.scale = 1; m.key = k;
+    g.scene.traverse(o => { if (o.isMesh) { o.material.side = THREE.FrontSide; o.material.envMapIntensity = 1.0; } });
+    MODELS.heroes[k] = m;
+  }).catch(e => console.warn('héroe', k, e))));
+  // NPC: caballera (Vinish, CC BY 4.0, con Idle), archimago (Stuffin3D, CC0) y elfa guerrera (Mint, CC0)
+  await Promise.all(['lira', 'morgo', 'elina'].map(k => get('npc/' + k + '.glb').then(g => {
+    const clips = {}; for (const c of g.animations) clips[c.name.toLowerCase()] = inPlace(c);
+    MODELS.npc[k] = prepModel(g.scene, clips, 0);
+  }).catch(e => console.warn('npc', k, e))));
+  // Equipo: armas élficas (Polyy.AI, CC0) y alas de ángel (Mint, CC0)
+  await Promise.all(['espada0', 'espada1', 'espada2', 'espada3', 'espada4', 'baculo', 'alas_angel'].map(k => get('gear/' + k + '.glb').then(g => {
+    g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+    MODELS.gear[k] = k === 'alas_angel' ? prepWings(g.scene) : normalizeLong(g.scene, k === 'baculo');
+  }).catch(e => console.warn('equipo', k, e))));
+  // Modelos antiguos (HeroMale/Michelle) solo si falta algún héroe
+  if (HERO_KEYS.some(k => !MODELS.heroes[k])) {
+    const [hm, hf] = await Promise.all([get('legacy/HeroMale.glb').catch(() => null), get('legacy/Michelle.glb').catch(() => null)]);
+    if (hm) MODELS.male = prepModel(hm.scene, {
+      idle: retargetSkeletonClip(sClips.idle, s.scene, Math.PI, hm.scene, 0, { srcRefClip: sClips.idle, relaxTargetArms: 0.56, elbowBend: -0.14 }),
+      walk: retargetSkeletonClip(sClips.walk, s.scene, Math.PI, hm.scene, 0, { alignArms: true, tuckArms: 0.12 }),
+      run: retargetSkeletonClip(sClips.run, s.scene, Math.PI, hm.scene, 0, { alignArms: true, tuckArms: 0.12 })
+    }, 0);
+    if (hf) MODELS.female = prepModel(hf.scene, {
+      idle: retargetSkeletonClip(sClips.idle, s.scene, Math.PI, hf.scene, 0, { srcRefClip: sClips.idle, relaxTargetArms: 1.30, elbowBend: -0.16 }),
+      walk: retargetSkeletonClip(sClips.walk, s.scene, Math.PI, hf.scene, 0, { alignArms: true, tuckArms: 0.10 }),
+      run: retargetSkeletonClip(sClips.run, s.scene, Math.PI, hf.scene, 0, { alignArms: true, tuckArms: 0.10 })
+    }, 0);
+  }
+}
+// Orienta un arma alargada: eje mayor -> +Y, empuñadura en el origen, longitud 1 (se escala al usarla)
+function normalizeLong(sc, staff) {
+  sc.updateMatrixWorld(true);
+  const pts = [], v = new THREE.Vector3();
+  sc.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position; const st = Math.max(1, Math.floor(a.count / 1500)); for (let i = 0; i < a.count; i += st) pts.push(v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).clone()); });
+  const c = new THREE.Vector3(); pts.forEach(p => c.add(p)); c.divideScalar(pts.length);
+  const C = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (const p of pts) { const d = [p.x - c.x, p.y - c.y, p.z - c.z]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i * 3 + j] += d[i] * d[j]; }
+  const pow = (skip) => { let x = new THREE.Vector3(0.6, 0.7, 0.4); for (let it = 0; it < 60; it++) { const y = new THREE.Vector3(C[0] * x.x + C[1] * x.y + C[2] * x.z, C[3] * x.x + C[4] * x.y + C[5] * x.z, C[6] * x.x + C[7] * x.y + C[8] * x.z); if (skip) y.addScaledVector(skip, -y.dot(skip)); x = y.normalize(); } return x; };
+  const ax = pow(null), ax2 = pow(ax);
+  const ts = pts.map(p => p.clone().sub(c).dot(ax)), us = pts.map(p => p.clone().sub(c).dot(ax2));
+  let t0 = Infinity, t1 = -Infinity; ts.forEach(t => { t0 = Math.min(t0, t); t1 = Math.max(t1, t); });
+  const NB = 20, lo = new Array(NB).fill(Infinity), hi = new Array(NB).fill(-Infinity);
+  ts.forEach((t, i) => { const b = Math.min(NB - 1, Math.floor((t - t0) / (t1 - t0) * NB)); lo[b] = Math.min(lo[b], us[i]); hi[b] = Math.max(hi[b], us[i]); });
+  const w = lo.map((l, i) => Math.max(0, hi[i] - l));
+  let gi = 0; w.forEach((x, i) => { if (x > w[gi]) gi = i; });
+  let dirSign, gripF;
+  if (staff) { dirSign = gi >= NB / 2 ? 1 : -1; gripF = dirSign > 0 ? 0.4 : 0.6; }
+  else {
+    let a = gi, b = gi; while (a > 0 && w[a - 1] > w[gi] * 0.55) a--; while (b < NB - 1 && w[b + 1] > w[gi] * 0.55) b++;
+    const lowSide = a, highSide = NB - 1 - b;                 // bins de hoja a cada lado de la guarda
+    dirSign = highSide >= lowSide ? 1 : -1;                    // la hoja es el lado más largo
+    gripF = dirSign > 0 ? a / NB * 0.5 : ((b + 1) / NB + 1) * 0.5;
+  }
+  const L = t1 - t0, grip = c.clone().addScaledVector(ax, t0 + gripF * L);
+  const up = ax.clone().multiplyScalar(dirSign);
+  const q = new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(0, 1, 0));
+  // la cara plana de la hoja mira a +Z
+  const flat = ax2.clone().applyQuaternion(q); const spin = Math.atan2(flat.z, flat.x);
+  const holder = new THREE.Group(), inner = new THREE.Group();
+  inner.add(sc); sc.position.sub(grip); inner.quaternion.copy(q);
+  const spinG = new THREE.Group(); spinG.rotation.y = spin; spinG.add(inner);
+  holder.add(spinG); holder.scale.setScalar(1 / L);
+  holder.userData.len = 1; return holder;
+}
+// Alas de ángel: se separan en mitad izquierda y derecha para batirlas
+function prepWings(sc) {
+  sc.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(sc), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const halves = [];
+  for (const sgn of [-1, 1]) {
+    const g = new THREE.Group();
+    sc.traverse(o => {
+      if (!o.isMesh) return;
+      const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      src.applyMatrix4(o.matrixWorld); src.translate(-c.x, -c.y, -c.z);
+      const P = src.attributes.position, keep = [];
+      for (let i = 0; i < P.count; i += 3) { const x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3; if (x * sgn >= 0) keep.push(i); }
+      const out = new THREE.BufferGeometry();
+      for (const nm of Object.keys(src.attributes)) {
+        const a = src.attributes[nm], arr = new Float32Array(keep.length * 3 * a.itemSize);
+        let k = 0; for (const i of keep) for (let j = 0; j < 3; j++) for (let q = 0; q < a.itemSize; q++) arr[k++] = a.getComponent(i + j, q);
+        out.setAttribute(nm, new THREE.BufferAttribute(arr, a.itemSize));
+      }
+      const mm = new THREE.Mesh(out, o.material); mm.castShadow = true; g.add(mm);
+    });
+    halves.push(g);
+  }
+  return { halves, size: sz };
 }
 function prepModel(sc, clips, rotY = 0) {
   sc.updateMatrixWorld(true);
@@ -1796,8 +1930,131 @@ function aimWeapon(Hm) {
   if (a.off) a.g.position.copy(dir).multiplyScalar(-a.off);
 }
 
+// ---------------- personajes jugables realistas (v0.5) ----------------
+const _hq = new THREE.Quaternion();
+// grupo hijo de un hueso cuyos ejes coinciden con los del cuerpo (X derecha, Y arriba, Z al frente) en la pose de reposo
+function bodyAligned(parentS, Hm) {
+  const g = new THREE.Group(); parentS.add(g);
+  Hm.root.updateMatrixWorld(true);
+  parentS.getWorldQuaternion(_hq); Hm.root.getWorldQuaternion(_q2);
+  g.quaternion.copy(_hq.invert().multiply(_q2));
+  return g;
+}
+function toLocal(obj, worldPos) { return obj.worldToLocal(worldPos.clone()); }
+let FAIRY_TEX = null;
+function fairyTex() {
+  if (FAIRY_TEX) return FAIRY_TEX;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(40, 216, 10, 90, 150, 230);
+  gr.addColorStop(0, 'rgba(210,255,240,0.95)'); gr.addColorStop(0.45, 'rgba(150,230,210,0.55)'); gr.addColorStop(0.8, 'rgba(170,190,255,0.42)'); gr.addColorStop(1, 'rgba(230,240,255,0.75)');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = 'rgba(235,250,255,0.9)'; x.lineWidth = 2.2;
+  for (let i = 0; i < 7; i++) { x.beginPath(); x.moveTo(10, 246); const a = 0.25 + i * 0.19; x.bezierCurveTo(60 + Math.cos(a) * 60, 200 - Math.sin(a) * 90, 90 + Math.cos(a) * 140, 160 - Math.sin(a) * 140, 30 + Math.cos(a) * 225, 246 - Math.sin(a) * 235); x.stroke(); }
+  x.lineWidth = 1.1; x.strokeStyle = 'rgba(255,255,255,0.6)';
+  for (let i = 0; i < 26; i++) { x.beginPath(); const r = 60 + Math.random() * 170, a = Math.random() * 1.5 + 0.05; x.arc(10, 246, r, -a - 0.25, -a + 0.05); x.stroke(); }
+  FAIRY_TEX = new THREE.CanvasTexture(c); FAIRY_TEX.colorSpace = THREE.SRGBColorSpace; return FAIRY_TEX;
+}
+function fairyWingGeo(len, wid, up) {
+  const s = new THREE.Shape();
+  if (up) { s.moveTo(0, 0); s.bezierCurveTo(wid * 0.35, len * 0.45, wid * 0.65, len * 0.95, wid * 1.0, len); s.bezierCurveTo(wid * 1.15, len * 0.8, wid * 1.05, len * 0.35, wid * 0.55, len * 0.1); s.bezierCurveTo(wid * 0.3, 0, wid * 0.1, -0.02, 0, 0); }
+  else { s.moveTo(0, 0); s.bezierCurveTo(wid * 0.45, -len * 0.05, wid * 0.95, -len * 0.45, wid * 0.85, -len); s.bezierCurveTo(wid * 0.55, -len * 0.95, wid * 0.25, -len * 0.45, 0, 0); }
+  const g = new THREE.ShapeGeometry(s, 24);
+  const P = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / (wid * 1.15) * 0.9 + 0.04, up ? P.getY(i) / len * 0.9 + 0.04 : 1 + P.getY(i) / len * 0.9 - 0.04);
+  return g;
+}
+function attachFairyWings(Hm) {
+  if (!Hm.backA) return;
+  const mat = new THREE.MeshPhysicalMaterial({ map: fairyTex(), color: 0xffffff, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false,
+    roughness: 0.22, metalness: 0.15, iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 820], emissive: 0x2f8f78, emissiveIntensity: 0.22 });
+  const gU = fairyWingGeo(0.62, 0.5, true), gL = fairyWingGeo(0.44, 0.3, false);
+  Hm.wings = [];
+  for (const sx of [-1, 1]) for (const up of [true, false]) {
+    const piv = new THREE.Group(); piv.position.set(sx * 0.05, up ? 0.06 : -0.04, -0.13); Hm.backA.add(piv);
+    const w = new THREE.Mesh(up ? gU : gL, mat); w.scale.set(sx, 1, 1); w.rotation.z = sx * (up ? 0.12 : -0.05); w.renderOrder = 2; piv.add(w);
+    Hm.wings.push({ piv, s: sx, fairy: true, ph: up ? 0 : 0.5 });
+  }
+}
+function attachTiara(Hm, headTop) {
+  if (!Hm.headA) return;
+  const silver = new THREE.MeshPhysicalMaterial({ color: 0xe4e8ee, metalness: 1, roughness: 0.18, clearcoat: 0.5 });
+  const gem = new THREE.MeshPhysicalMaterial({ color: 0x19c26a, emissive: 0x0f8f4a, emissiveIntensity: 0.9, roughness: 0.05, metalness: 0, transmission: 0.3, thickness: 0.1, ior: 1.6, clearcoat: 1 });
+  const g = new THREE.Group(); g.position.copy(headTop); Hm.headA.add(g);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.083, 0.0045, 6, 40, Math.PI * 1.15), silver);
+  band.rotation.set(Math.PI / 2, 0, Math.PI * -0.075 + Math.PI); band.scale.set(1, 1.12, 1); g.add(band);
+  // filigrana: puntas y volutas sobre la frente
+  const peak = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.05, 4), silver); peak.position.set(0, 0.03, 0.092); g.add(peak);
+  for (const sx of [-1, 1]) {
+    const v = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0028, 5, 16, Math.PI * 1.4), silver); v.position.set(sx * 0.03, 0.012, 0.088); v.rotation.set(0, 0, sx > 0 ? 0.3 : Math.PI - 0.3); g.add(v);
+    const sg = new THREE.Mesh(new THREE.OctahedronGeometry(0.0065, 0), gem); sg.position.set(sx * 0.052, 0.004, 0.072); g.add(sg);
+  }
+  const gm = new THREE.Mesh(new THREE.OctahedronGeometry(0.014, 0), gem); gm.scale.set(0.8, 1.3, 0.6); gm.position.set(0, 0.012, 0.097); g.add(gm);
+  Hm.tiara = g;
+}
+function buildHero(o, base, key) {
+  const girl = key.endsWith('_f'), cls = o.cls;
+  const Hm = { root: new THREE.Group(), body: new THREE.Group(), kind: 'real', cls, girl, hero: key };
+  Hm.root.add(Hm.body);
+  const k = (o.scale || 1) * (key === 'caballero_m' ? 0.96 : key === 'hechicero_m' ? 0.97 : 1);
+  const m = SkeletonUtils.clone(base.scene);
+  m.scale.setScalar(k); m.position.y = -base.minY * k;
+  Hm.body.add(m);
+  const a = o.armor, excGlow = a && a.exc ? 0x2aff00 : (a && a.lvl >= 9 ? 0xffb020 : 0);
+  m.traverse(c => {
+    if (!c.isMesh) return;
+    c.material = c.material.clone(); c.castShadow = true; c.receiveShadow = true;
+    if (excGlow) { c.material.emissive = new THREE.Color(excGlow); c.material.emissiveMap = c.material.map; c.material.emissiveIntensity = 0.1; }
+  });
+  Hm.mixer = new THREE.AnimationMixer(m); Hm.acts = {};
+  for (const n of ['idle', 'walk', 'run']) if (base.clips[n]) Hm.acts[n] = Hm.mixer.clipAction(base.clips[n]);
+  Hm.cur = Hm.acts.idle; if (Hm.cur) { Hm.cur.play(); Hm.mixer.update(Math.random() * 2); }
+  m.updateMatrixWorld(true);
+  const B = n => m.getObjectByName(G3D_MAP[n] || n);
+  Hm.bones = { ra: B('RightArm'), rfa: B('RightForeArm'), la: B('LeftArm'), lfa: B('LeftForeArm'), sp: B('Spine1') };
+  const gR = socket(B('RightHand')), gL = socket(B('LeftHand'));
+  Hm.handRS = gR; Hm.handLS = gL;
+  Hm.handR = new THREE.Group(); Hm.handR.position.set(0, 0.07, 0.02); Hm.handR.rotation.set(GRIP.rx, GRIP.ry, GRIP.rz); gR.add(Hm.handR);
+  Hm.handL = new THREE.Group(); Hm.handL.position.set(0, 0.07, 0.02); Hm.handL.rotation.set(GRIP.lx, GRIP.ly, GRIP.lz); gL.add(Hm.handL);
+  Hm.back = socket(B('Spine2')); Hm.headS = socket(B('Head'));
+  Hm.backA = bodyAligned(Hm.back, Hm); Hm.headA = bodyAligned(Hm.headS, Hm);
+  Hm.foreL = socket(B('LeftForeArm')); Hm.foreR = socket(B('RightForeArm'));
+  // cima de la cabeza (hueso final) en el espacio alineado de la cabeza
+  const he = m.getObjectByName('head_end'), hb = B('Head');
+  if (key === 'arquera_f' && he && hb) {
+    const top = toLocal(Hm.headA, he.getWorldPosition(new THREE.Vector3()));
+    const base0 = toLocal(Hm.headA, hb.getWorldPosition(new THREE.Vector3()));
+    attachTiara(Hm, base0.clone().lerp(top, 0.66).add(new THREE.Vector3(0, 0, 0.004)));
+  }
+  if (o.weapon) attachWeapon(Hm, o.weapon);
+  if (o.wings) attachWings(Hm, o.wings);
+  else if (key === 'arquera_f') attachFairyWings(Hm);
+  if (o.aura) {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.85, 48), glowMat(o.aura, 0.5)); r.rotation.x = -Math.PI / 2; r.position.y = 0.05; Hm.root.add(r); Hm.aura = r;
+    const r2 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.9, 24, 1, true), glowMat(o.aura, 0.025)); r2.position.y = 0.95; Hm.root.add(r2);
+  }
+  aimWeapon(Hm);
+  addContactShadow(Hm.root, 0.56);
+  return Hm;
+}
+// NPC con modelo propio: caballera con Idle o figura estática que respira
+const NPC_MODEL = { mercader: 'lira', alquimista: 'morgo', guia: 'elina' };
+function buildNpcModel(id) {
+  const base = MODELS.npc && MODELS.npc[NPC_MODEL[id]]; if (!base) return null;
+  const Hm = { root: new THREE.Group(), body: new THREE.Group(), kind: 'npcModel' };
+  Hm.root.add(Hm.body);
+  const rigged = !!base.clips.idle, m = rigged ? SkeletonUtils.clone(base.scene) : base.scene.clone(true);
+  m.position.y = -base.minY; Hm.body.add(m);
+  m.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+  if (rigged) { Hm.mixer = new THREE.AnimationMixer(m); Hm.mixer.clipAction(base.clips.idle).play(); Hm.mixer.update(Math.random() * 3); }
+  Hm.upd = (dt, t) => { if (Hm.mixer) Hm.mixer.update(dt); else { Hm.body.scale.set(1 + Math.sin(t * 1.7) * 0.004, 1 + Math.sin(t * 1.7) * 0.007, 1); } };
+  addContactShadow(Hm.root, 0.6);
+  return Hm;
+}
+
 function buildChar(o) {
   const isMonster = !!o.monster;
+  const heroKey = !isMonster && !o.noHero && o.cls && CLS3[o.cls] && MODELS.heroes ? o.cls + '_' + (o.sex === 'f' ? 'f' : 'm') : null;
+  if (heroKey && MODELS.heroes[heroKey]) return buildHero(o, MODELS.heroes[heroKey], heroKey);
   const girl = o.sex === 'f' || (!o.sex && o.model === 'michelle');
   const realHuman = !isMonster && (girl ? !!MODELS.female : !!MODELS.male);
   const base = realHuman ? (girl ? MODELS.female : MODELS.male) : (MODELS.soldier || (o.model && MODELS[o.model]));
@@ -1958,7 +2215,7 @@ function animReal(Hm, s, dt, t) {
     else if (base) { Hm.weaponMat.emissive.copy(base.c); Hm.weaponMat.emissiveIntensity = base.i; }
   }
 }
-function animAny(Hm, s, dt, t) { if (Hm.kind === 'real') animReal(Hm, s, dt, t); else animHumanoid(Hm, s, dt, t); }
+function animAny(Hm, s, dt, t) { if (Hm.kind === 'npcModel') { Hm.upd(dt, t); return; } if (Hm.kind === 'real') animReal(Hm, s, dt, t); else animHumanoid(Hm, s, dt, t); }
 
 // ---------------- monstruos realistas de alto detalle ----------------
 function furM(c, r = 0.92) { return M(c, { r, nm: TEX.furN, ns: 1.05 }); }
@@ -2556,7 +2813,7 @@ function buildMap(m) {
   if (theme === 'city') { if (ASSETS.tex.plaster && m.city) houseOccl = buildCity3D(world, m, H).houseGroups || []; else buildCity(m); }
   for (const pt of m.def.portals) buildPortal(pt, m);
   for (const n of (m.def.npcs || [])) {
-    const Hm = buildChar({ ...NPC3[n.id], skin: NPC3[n.id].skin ?? 0xe3b58e });
+    const Hm = buildNpcModel(n.id) || buildChar({ ...NPC3[n.id], noHero: true, skin: NPC3[n.id].skin ?? 0xe3b58e });
     Hm.root.position.set(n.x + 0.5, H(n.x + 0.5, n.y + 0.5), n.y + 0.5); Hm.root.rotation.y = 0.8;
     shadowAll(Hm.root); world.add(Hm.root); npcs.push(Hm);
   }

@@ -26,6 +26,7 @@ for dp, _, files in os.walk(adir):
         if ext not in MIME: continue
         full = os.path.join(dp, fn)
         rel = os.path.relpath(full, adir).replace(os.sep, '/')
+        if rel.startswith('legacy/'): continue  # modelos antiguos: solo de respaldo en línea
         assets[rel] = 'data:%s;base64,%s' % (MIME[ext], base64.b64encode(open(full, 'rb').read()).decode())
 models = '<script>window.__ASSETS=%s;</script>\n' % json.dumps(assets, separators=(',', ':'))
 r3 = open(bundle, encoding='utf-8').read().replace('</script', '<\\/script')
