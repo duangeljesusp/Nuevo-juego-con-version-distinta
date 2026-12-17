@@ -80,4 +80,9 @@ Proyecto original. Las mecánicas están inspiradas en el género ARPG/MMORPG cl
 - **Cielo HDRI** (CC0, Poly Haven): kloofendal_48d_partly_cloudy_puresky (1k, reducido a 1024×512, `assets/env/sky.hdr`).
 - **Modelos** (CC0, Poly Haven, optimizados con gltf-transform, `assets/props/`): wine_barrel_01, wooden_crate_02, wooden_lantern_01, wooden_bucket_01, kite_shield, antique_estoc, ornate_war_hammer, horse_statue_01, fern_02, shrub_03, rock_moss_set_01, stone_fire_pit, painted_wooden_bench.
 - **Personajes:** Soldier.glb y Michelle.glb son modelos de ejemplo de three.js (creados con Adobe Mixamo); HeroMale.glb es un avatar de Ready Player Me aportado por el autor. Antes de publicar comercialmente revisa los términos de Mixamo y Ready Player Me, o cámbialos por modelos propios o CC0.
+- **Personajes jugables** (CC0, [Grab3D](https://grab3d.com)): armored-knight, female-knight, wizard, druid, elf, hooded-rogue (`assets/chars/`, reducidos a ~22k triángulos).
+- **Lady Knight** por Vinish ([vinish.dev](https://vinish.dev/free-3d-models/knights)), licencia **CC BY 4.0**: se usa para Lira la Mercader. Crédito obligatorio, también visible en el botón 📜 Créditos del juego.
+- **Arcane Archmage** (CC0, [Stuffin3D](https://stuffin3dcom.itch.io/free-fantasy-rpg-characters-3d)): Morgo el Alquimista.
+- **Female Elf Warrior** y **White Angel Wings** (CC0, [Mint.gg](https://mint.gg)): Elina la Guía y las alas equipables.
+- **Armas élficas** (CC0, [Polyy.AI](https://polyyai.itch.io/3d-elven-weapons-pack)): 6 armas (espadas y báculo).
 - Árboles, césped, casas, muralla, fuente, armas y ropa: procedurales, código propio.

@@ -779,7 +779,8 @@ function attachWeapon(Hm, w) {
     glowM.userData.base = { c: new THREE.Color(0x000000), i: 0 };
     if (gearSword) Hm.wAim = { g, axis: [0, 1, 0], dir: [0.12, -0.45, 0.88], up: [1, 0, 0] };
     else {
-      Hm.wAim = { g, axis: [0, 1, 0], dir: [0.05, 1, 0.12], up: [0, 0, 1] };
+      // báculo inclinado hacia fuera para que la cabeza quede junto al hombro y no tape la cara
+      Hm.wAim = { g, axis: [0, 1, 0], dir: [Hm.hero ? -0.36 : 0.05, 1, 0.16], up: [0, 0, 1] };
       // cristal luminoso sobre la cabeza del báculo (color según el nivel)
       const col = w.orb ?? ORB_COL[tier] ?? 0x90caf9;
       const cm = new THREE.MeshPhysicalMaterial({ color: col, emissive: col, emissiveIntensity: 1.6, roughness: 0.05, metalness: 0, transmission: 0.35, thickness: 0.2, ior: 1.6, clearcoat: 1 });
@@ -1096,7 +1097,7 @@ const G3D_MAP = { Spine: 'Spine02', Spine1: 'Spine01', Spine2: 'Spine', Neck: 'n
 // Ajuste de pose de reposo por modelo (brazos pegados al cuerpo en idle)
 const HERO_POSE = {
   caballero_m: { relax: 0.62, elbow: -0.18 }, caballero_f: { relax: 0.6, elbow: -0.16 },
-  hechicero_m: { relax: 0.78, elbow: -0.2 }, hechicero_f: { relax: 0.6, elbow: -0.16 },
+  hechicero_m: { relax: 0.7, elbow: -0.08 }, hechicero_f: { relax: 0.6, elbow: -0.16 },
   arquera_m: { relax: 0.58, elbow: -0.16 }, arquera_f: { relax: 0.5, elbow: -0.14 }
 };
 function inPlace(clip) {

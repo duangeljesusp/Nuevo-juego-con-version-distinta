@@ -32,3 +32,10 @@ Evento de oleadas, más habilidades, resets, mascotas, modelos/armaduras propios
 
 ## Historial
 - v0.4 (ultra realismo): ciudad amurallada nueva, terreno y edificios PBR (Poly Haven), árboles con hojas, ropa medieval en vez de licra, habitantes y guardias, armas detalladas, HDRI, MSAA y gradación de color. Se corrigió que el HTML offline no cargara HeroMale (los humanos salían como muñecos procedurales).
+
+## v0.5 (2026-12-17)
+- Modelos en assets/chars, assets/npc, assets/gear (alas/armas); assets/legacy = HeroMale/Michelle de respaldo.
+- 18 poderes en CLASS_SKILLS (data.js), barra 1-6, clic derecho = poder seleccionado; lobo espectral (G.pet).
+- Opciones (⚙️ o tecla O): calidad, escala de resolución 50-100%, sombras, postprocesado, SSAO, distancia, FPS; localStorage con try/catch.
+- Selección de personaje con vista previa 3D giratoria (#preview3d). Pantalla 📜 Créditos (Vinish es CC BY 4.0: mantener el crédito).
+- Ciudad: solo NPC vendedores.
