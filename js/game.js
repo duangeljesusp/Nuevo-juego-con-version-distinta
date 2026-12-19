@@ -142,7 +142,7 @@ function usePotion(t) {
 function applyGem(gemItem, target) {
   if (!isEquip(target)) { UI.msg('Las gemas solo se aplican sobre equipo.', 'warn'); return; }
   const g = gemItem.gem;
-  if (g === 'caos') { UI.msg('La Gema del Caos se usa en la Forja de Morgo el Alquimista (Vaelor).', 'warn'); G.selGem = null; return; }
+  if (g === 'caos') { UI.msg('La Joya del Caos se usa en la Forja de Morgo el Alquimista (Vaelor).', 'warn'); G.selGem = null; return; }
   if (g === 'bendicion') {
     if (target.lvl >= 6) { UI.msg('La Gema de Bendición funciona de +0 a +6. Ahora usa la Gema del Alma.', 'warn'); return; }
     target.lvl++; UI.msg(`¡Éxito! ${itemName(target)}`, 'good'); Sfx.play('success');
@@ -163,11 +163,6 @@ function applyGem(gemItem, target) {
 // ------------------------------------------------------------
 //  Forja del Caos
 // ------------------------------------------------------------
-function findWings0() {
-  const p = G.p;
-  if (p.eq.wings && p.eq.wings.tier === 0) return p.eq.wings;
-  return p.inv.find(o => o.kind === 'wings' && o.tier === 0) || null;
-}
 function forgeRecipes(it) {
   const R = [];
   const zen = G.p.zen;
@@ -180,20 +175,12 @@ function forgeRecipes(it) {
     R.push({ id: 'up', name: 'Mejora superior (+10 a +13)', ok, chance, cost, need,
       req: 'Objeto +9 o más.', fail: 'Si falla, el objeto se destruye.' });
   }
-  // 2. Alas del Alba
+  // 2. Alas (v0.5.5): 1 Joya del Caos + arma +6 o más -> Alba o Fénix al azar
   {
-    const ok = it && isEquip(it) && it.kind !== 'wings' && it.lvl >= 4;
-    const chance = ok ? Math.min(85, 20 + it.lvl * 6 + (it.exc ? 15 : 0) + (it.luck ? 5 : 0)) : 0;
-    R.push({ id: 'wings1', name: 'Crear Alas del Alba', ok, chance, cost: 15000, need: [['caos', 1]],
-      req: 'Objeto +4 o más (mejor si es Excelente o tiene Suerte).', fail: 'Si falla, se pierde el objeto.' });
-  }
-  // 3. Alas del Fénix
-  {
-    const w = findWings0();
-    const ok = it && isEquip(it) && it.kind !== 'wings' && it.lvl >= 7 && !!w;
-    const chance = ok ? Math.min(70, 25 + (it.lvl - 7) * 8 + (it.exc ? 10 : 0)) : 0;
-    R.push({ id: 'wings2', name: 'Crear Alas del Fénix', ok, chance, cost: 60000, need: [['caos', 3]],
-      req: 'Alas del Alba + objeto +7 o más.', fail: 'Si falla, pierdes el objeto pero conservas tus alas.' });
+    const ok = wingsRecipeOk(it), chance = wingsChance(it);
+    R.push({ id: 'wings', name: 'Crear alas (Alba o Fénix al azar)', ok, chance, cost: 0, need: [[WINGS_RECIPE.gem, WINGS_RECIPE.gems]],
+      req: 'Un arma +6 o más. Éxito: 60 % base, +1 % por cada nivel sobre +6 (máx. 75 %).',
+      fail: '⚠ Si falla, se pierden la Joya del Caos y el arma.' });
   }
   for (const r of R) {
     r.missing = [];
@@ -211,16 +198,12 @@ function forgeCombine(id) {
   if (id === 'up') {
     if (win) { it.lvl++; UI.msg(`¡La Forja brilla! ${itemName(it)}`, 'good'); Sfx.play('success'); }
     else { removeItem(it); G.forgeSel = null; UI.msg('La Forja del Caos falló. El objeto se destruyó.', 'bad'); Sfx.play('fail'); }
-  } else if (id === 'wings1') {
-    removeItem(it); G.forgeSel = null;
-    if (win) { addItem(makeWings(0)); UI.msg('¡Has creado las Alas del Alba!', 'good'); Sfx.play('success'); Sfx.play('gem'); }
-    else { UI.msg('La Forja del Caos falló. Perdiste el objeto.', 'bad'); Sfx.play('fail'); }
-  } else if (id === 'wings2') {
+  } else if (id === 'wings') {
     removeItem(it); G.forgeSel = null;
     if (win) {
-      const w = findWings0(); removeItem(w); addItem(makeWings(1));
-      UI.msg('¡Has creado las Alas del Fénix!', 'good'); Sfx.play('success'); Sfx.play('gem');
-    } else { UI.msg('La Forja del Caos falló. Tus alas siguen intactas.', 'bad'); Sfx.play('fail'); }
+      const w = makeWings(wingsResultTier()); addItem(w);
+      UI.msg(`¡Has creado las ${WINGS[w.tier].name}!`, 'good'); Sfx.play('success'); Sfx.play('gem');
+    } else { UI.msg('La Forja del Caos falló. Perdiste la Joya del Caos y el arma.', 'bad'); Sfx.play('fail'); }
   }
   refresh(); save();
 }
@@ -889,6 +872,10 @@ function startGame(p) {
   if (p.sex !== 'm' && p.sex !== 'f') p.sex = p.cls === 'arquera' ? 'f' : 'm';
   for (const k of ['helm', 'armor', 'boots']) if (p.eq[k] && !p.eq[k].cls) p.eq[k].cls = p.cls;
   for (const it of p.inv) if (SLOTS[it.kind] && !it.cls) it.cls = p.cls;
+  // v0.5.5: las alas ya no vienen de inicio. Si algún guardado trae alas marcadas como iniciales, se quitan
+  // (las alas fabricadas o encontradas se conservan).
+  if (p.eq.wings && p.eq.wings.starter) p.eq.wings = null;
+  p.inv = p.inv.filter(it => !(it.kind === 'wings' && it.starter));
   G.keys = {}; G.rot = 0; G.mouse.down = false; G.hold = false; G.dragRot = false;
   G.selGem = null; G.forgeSel = null; G.sellMode = false;
   UI.closeAll();

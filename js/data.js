@@ -150,6 +150,17 @@ const WINGS = [
   { name: 'Alas del Alba',  dmg: 0.12, absorb: 0.12, def: 10, req: 20, color: '#e3f2fd' },
   { name: 'Alas del Fénix', dmg: 0.25, absorb: 0.25, def: 25, req: 60, color: '#ff8a65' }
 ];
+// v0.5.5: ningún personaje empieza con alas; se fabrican en la Forja del Caos (Morgo, Vaelor).
+// Receta: 1 Joya del Caos + 1 arma +6 o más. Éxito 60 % base, +1 % por nivel sobre +6, máx. 75 %.
+// Si falla se pierden la joya y el arma. Resultado: alas al azar entre las de WINGS.
+const WINGS_RECIPE = { gem: 'caos', gems: 1, minLvl: 6, base: 60, perLvl: 1, max: 75 };
+function wingsRecipeOk(it) { return !!it && it.kind === 'weapon' && it.lvl >= WINGS_RECIPE.minLvl; }
+function wingsChance(it) {
+  if (!wingsRecipeOk(it)) return 0;
+  const R = WINGS_RECIPE;
+  return Math.min(R.max, R.base + (it.lvl - R.minLvl) * R.perLvl);
+}
+function wingsResultTier(rnd = Math.random()) { return Math.min(WINGS.length - 1, Math.floor(rnd * WINGS.length)); }
 
 const GEMS = {
   bendicion: { name: 'Gema de Bendición', color: '#b388ff', price: 9000,
@@ -158,7 +169,7 @@ const GEMS = {
     desc: 'Sube un objeto de +6 a +9. Éxito 50% (75% con Suerte). Si falla, baja un nivel.' },
   vida:      { name: 'Gema de Vida', color: '#40c4ff', price: 8000,
     desc: 'Agrega o mejora la Opción adicional (máx. +16). Éxito 50%.' },
-  caos:      { name: 'Gema del Caos', color: '#ff5252', price: 6000,
+  caos:      { name: 'Joya del Caos', color: '#ff5252', price: 6000,
     desc: 'Ingrediente de la Forja del Caos: alas y mejoras de +10 en adelante.' }
 };
 

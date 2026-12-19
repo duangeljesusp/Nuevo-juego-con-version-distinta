@@ -1609,298 +1609,16 @@ function attachHumanBody3D(Hm, o) {
   }
 }
 
-function attachHelm3D(Hm, it, fallbackCls) {
-  if (!Hm.headS || !it) return;
-  const { main, trim, acc, glow, cls, tier: t } = armorMats(it, fallbackCls);
-  const g = new THREE.Group();
-  const sH = Hm.girl ? 0.86 : 0.92;
-  g.scale.setScalar(sH);
-  g.position.y = Hm.girl ? 0.025 : 0.02;
-  Hm.headS.add(g);
-
-  if (cls === 'hechicero') {
-    // 5 sombreros / coronas arcanas distintas para el Hechicero
-    const brimR = 0.27 + t * 0.02;
-    const brim = mesh(new THREE.CylinderGeometry(brimR * 0.92, brimR, 0.025, 24), main, 0, 0.18, -0.01, g);
-    brim.rotation.x = -0.08;
-    mesh(new THREE.TorusGeometry(0.155, 0.02, 10, 24), trim, 0, 0.205, -0.01, g).rotation.x = Math.PI / 2;
-    const coneH = 0.42 + t * 0.04;
-    const cone = mesh(new THREE.ConeGeometry(0.155, coneH, 18), main, 0, 0.2 + coneH * 0.46, -0.04, g);
-    cone.rotation.x = -0.22 - t * 0.03;
-    if (t === 1) {
-      // Media luna plateada brillante al frente
-      const moon = mesh(new THREE.TorusGeometry(0.055, 0.012, 8, 18, Math.PI * 1.35), glow, 0, 0.29, 0.125, g, false);
-      moon.rotation.z = 0.6;
-    } else if (t === 2) {
-      // Cristal esmeralda + aro dorado místico
-      mesh(new THREE.OctahedronGeometry(0.05, 0), glow, 0, 0.28, 0.135, g, false);
-      const ring = mesh(new THREE.TorusGeometry(0.22, 0.014, 8, 24), trim, 0, 0.36, -0.04, g);
-      ring.rotation.x = Math.PI / 2 - 0.18;
-    } else if (t === 3) {
-      // Sombrero de Archimago con puntas doradas y halo astral
-      for (const s of [-1, 1]) {
-        const sp = mesh(new THREE.ConeGeometry(0.032, 0.18, 6), trim, s * 0.16, 0.28, 0.02, g);
-        sp.rotation.z = -s * 0.45;
-      }
-      mesh(new THREE.OctahedronGeometry(0.055, 0), glow, 0, 0.30, 0.14, g, false);
-      const halo = mesh(new THREE.TorusGeometry(0.26, 0.016, 8, 28), glow, 0, 0.46, -0.07, g, false);
-      halo.rotation.x = Math.PI / 2 - 0.3;
-    } else if (t >= 4) {
-      // Corona-sombrero del Fénix del Vacío con cuernos arcanos y halo flameante
-      for (const s of [-1, 1]) {
-        const h1 = mesh(new THREE.ConeGeometry(0.035, 0.26, 8), trim, s * 0.17, 0.30, 0.01, g);
-        h1.rotation.z = -s * 0.65; h1.rotation.x = -0.25;
-        const h2 = mesh(new THREE.ConeGeometry(0.022, 0.18, 6), glow, s * 0.25, 0.42, -0.03, g, false);
-        h2.rotation.z = -s * 0.2;
-      }
-      const halo = mesh(new THREE.TorusGeometry(0.28, 0.018, 10, 28), glow, 0, 0.50, -0.08, g, false);
-      halo.rotation.x = Math.PI / 2 - 0.25;
-      mesh(new THREE.OctahedronGeometry(0.06, 0), glow, 0, 0.29, 0.15, g, false);
-    }
-  } else if (cls === 'arquera') {
-    // 5 sombreros / diademas / coronas de Arquera
-    if (t === 0) {
-      // Gorro de exploradora con pluma lateral
-      const cap = mesh(new THREE.SphereGeometry(0.155, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), main, 0, 0.14, -0.01, g);
-      cap.scale.set(1.05, 0.95, 1.15);
-      const brim = mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.024, 18), trim, 0, 0.15, 0.01, g);
-      brim.rotation.x = -0.14;
-      const feather = mesh(new THREE.ConeGeometry(0.032, 0.26, 6), acc, 0.15, 0.27, -0.02, g);
-      feather.scale.set(0.45, 1, 1); feather.rotation.z = -0.45; feather.rotation.x = -0.35;
-    } else if (t === 1) {
-      // Sombrero de cazadora Hoja Verde con doble pluma
-      const brim = mesh(new THREE.CylinderGeometry(0.19, 0.25, 0.025, 20), main, 0, 0.16, 0, g);
-      brim.rotation.x = -0.1;
-      const crown = mesh(new THREE.ConeGeometry(0.145, 0.28, 14), main, 0, 0.29, -0.04, g);
-      crown.rotation.x = -0.35;
-      mesh(new THREE.TorusGeometry(0.15, 0.016, 8, 20), trim, 0, 0.19, -0.01, g).rotation.x = Math.PI / 2;
-      for (const s of [-1, 1]) {
-        const lf = mesh(new THREE.ConeGeometry(0.035, 0.25, 6), trim, s * 0.16, 0.28, -0.04, g);
-        lf.scale.set(0.4, 1, 1); lf.rotation.z = -s * 0.55; lf.rotation.x = -0.35;
-      }
-    } else if (t === 2) {
-      // Diadema élfica plateada con hojas laterales y gema esmeralda
-      mesh(new THREE.TorusGeometry(0.145, 0.016, 10, 24), trim, 0, 0.17, 0.01, g).rotation.x = Math.PI / 2 + 0.15;
-      mesh(new THREE.OctahedronGeometry(0.042, 0), glow, 0, 0.20, 0.155, g, false);
-      for (const s of [-1, 1]) {
-        const w1 = mesh(new THREE.ConeGeometry(0.045, 0.22, 5), main, s * 0.155, 0.23, -0.01, g);
-        w1.scale.set(0.35, 1, 0.8); w1.rotation.z = -s * 0.65; w1.rotation.x = -0.35;
-      }
-    } else if (t === 3) {
-      // Diadema alada Brisa Celeste (Valquiria)
-      mesh(new THREE.TorusGeometry(0.15, 0.02, 10, 24), main, 0, 0.165, 0, g).rotation.x = Math.PI / 2 + 0.12;
-      mesh(new THREE.OctahedronGeometry(0.048, 0), glow, 0, 0.21, 0.155, g, false);
-      for (const s of [-1, 1]) {
-        const w1 = mesh(new THREE.BoxGeometry(0.022, 0.26, 0.12), trim, s * 0.17, 0.27, -0.02, g);
-        w1.rotation.z = -s * 0.42; w1.rotation.x = -0.32;
-        const w2 = mesh(new THREE.BoxGeometry(0.018, 0.18, 0.08), glow, s * 0.19, 0.22, -0.08, g, false);
-        w2.rotation.z = -s * 0.6; w2.rotation.x = -0.45;
-      }
-    } else {
-      // Corona solar Cazadora Solar con rayos dorados
-      mesh(new THREE.CylinderGeometry(0.155, 0.145, 0.08, 16, 1, true), trim, 0, 0.19, 0, g);
-      mesh(new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), main, 0, 0.17, 0, g);
-      mesh(new THREE.OctahedronGeometry(0.052, 0), glow, 0, 0.21, 0.16, g, false);
-      for (let i = 0; i < 7; i++) {
-        const ang = -1.1 + i * (2.2 / 6);
-        const ray = mesh(new THREE.ConeGeometry(0.024, 0.16 + (i === 3 ? 0.07 : 0), 5), i % 2 === 0 ? trim : glow, Math.sin(ang) * 0.155, 0.29, Math.cos(ang) * 0.145, g);
-        ray.rotation.z = -Math.sin(ang) * 0.35; ray.rotation.x = Math.cos(ang) * 0.2;
-      }
-    }
-  } else {
-    // 5 yelmos distintos para el Caballero
-    const dome = mesh(new THREE.SphereGeometry(0.165, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), main, 0, 0.12, 0, g);
-    dome.scale.set(1.04, 1.05, 1.08);
-    mesh(new THREE.TorusGeometry(0.162, 0.018, 8, 22), trim, 0, 0.14, 0.005, g).rotation.x = Math.PI / 2;
-    mesh(new THREE.BoxGeometry(0.032, 0.12, 0.036), trim, 0, 0.09, 0.165, g); // nasal
-    if (t === 1) {
-      // Yelmo Bronce Real con cresta de centurión
-      const crest = mesh(new THREE.BoxGeometry(0.045, 0.16, 0.32), acc, 0, 0.31, -0.02, g);
-      crest.rotation.x = -0.12;
-      mesh(new THREE.BoxGeometry(0.055, 0.04, 0.24), trim, 0, 0.25, -0.01, g);
-    } else if (t === 2) {
-      // Yelmo Escamas de Acero con alas laterales de acero y cresta
-      mesh(new THREE.BoxGeometry(0.038, 0.13, 0.28), trim, 0, 0.29, -0.02, g);
-      for (const s of [-1, 1]) {
-        const wg = mesh(new THREE.BoxGeometry(0.024, 0.18, 0.11), trim, s * 0.175, 0.22, -0.03, g);
-        wg.rotation.z = -s * 0.45; wg.rotation.x = -0.35;
-      }
-    } else if (t === 3) {
-      // Gran Yelmo Placas del Alba con corona y alas doradas altas
-      mesh(new THREE.CylinderGeometry(0.165, 0.16, 0.07, 14, 1, true), trim, 0, 0.24, 0, g);
-      mesh(new THREE.OctahedronGeometry(0.042, 0), glow, 0, 0.22, 0.165, g, false);
-      for (const s of [-1, 1]) {
-        const wg = mesh(new THREE.BoxGeometry(0.026, 0.28, 0.13), trim, s * 0.185, 0.30, -0.02, g);
-        wg.rotation.z = -s * 0.42; wg.rotation.x = -0.25;
-      }
-    } else if (t >= 4) {
-      // Yelmo Dragón Carmesí con cuernos curvos de dragón y visor llameante
-      mesh(new THREE.BoxGeometry(0.16, 0.032, 0.04), glow, 0, 0.11, 0.165, g, false);
-      mesh(new THREE.ConeGeometry(0.032, 0.14, 6), trim, 0, 0.31, 0.02, g);
-      for (const s of [-1, 1]) {
-        const h1 = mesh(new THREE.ConeGeometry(0.046, 0.26, 8), trim, s * 0.17, 0.24, 0.0, g);
-        h1.rotation.z = -s * 0.85; h1.rotation.x = -0.15;
-        const h2 = mesh(new THREE.ConeGeometry(0.03, 0.24, 8), glow, s * 0.29, 0.36, -0.05, g, false);
-        h2.rotation.z = -s * 0.25; h2.rotation.x = -0.35;
-      }
-    }
-  }
-}
-
-function attachArmor3D(Hm, it, fallbackCls) {
-  if (!Hm.back || !it) return;
-  const { main, trim, acc, glow, cls, tier: t } = armorMats(it, fallbackCls);
-  const back = Hm.back, hips = Hm.hipsS;
-  const girl = !!Hm.girl;
-  const sx = girl ? 0.86 : 1.0, sz = girl ? 0.88 : 1.0;
-
-  if (cls === 'caballero') {
-    // Coraza anatómica esculpida (se ciñe al torso sin esquinas cuadradas ni huecos)
-    const chest = mesh(new THREE.CylinderGeometry((0.188 + t * 0.006) * sx, (0.155 + t * 0.004) * sx, 0.35, 18), main, 0, 0.015, 0.008, back);
-    chest.scale.set(1.12, 1, 0.78 * sz);
-    // Cresta pectoral y cuello metálico (gorjal)
-    mesh(new THREE.BoxGeometry(0.042 * sx, 0.28, 0.05 * sz), trim, 0, 0.025, 0.145 * sz, back);
-    const gorget = mesh(new THREE.TorusGeometry(0.115 * sx, 0.020, 8, 18), trim, 0, 0.175, 0.01, back);
-    gorget.rotation.x = Math.PI / 2; gorget.scale.set(1.1, 0.85, 1);
-    const waistRim = mesh(new THREE.CylinderGeometry((0.165 + t * 0.004) * sx, (0.168 + t * 0.004) * sx, 0.055, 18), trim, 0, -0.145, 0.008, back);
-    waistRim.scale.set(1.12, 1, 0.82 * sz);
-    if (t >= 2) mesh(new THREE.OctahedronGeometry(0.048 + t * 0.005, 0), t >= 3 ? glow : trim, 0, 0.065, 0.165 * sz, back, false);
-    // Hombreras proporcionadas
-    const pR = (0.092 + t * 0.008) * (girl ? 0.84 : 1);
-    for (const s of [-1, 1]) {
-      const p = new THREE.Group(); p.position.set(s * (0.205 + t * 0.006) * sx, 0.135, 0.005); back.add(p);
-      const dome = mesh(new THREE.SphereGeometry(pR, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), main, 0, 0, 0, p);
-      dome.scale.set(1.08, 0.72, 1.05); dome.rotation.z = -s * 0.38;
-      mesh(new THREE.TorusGeometry(pR * 0.94, 0.013, 8, 18), trim, 0, -0.016, 0, p).rotation.set(Math.PI / 2, 0, -s * 0.38);
-      if (t >= 2) {
-        const tier2 = mesh(new THREE.BoxGeometry(0.10 * sx, 0.028, 0.14 * sz), trim, s * 0.042 * sx, -0.038, 0, p);
-        tier2.rotation.z = -s * 0.48;
-      }
-      if (t >= 4) {
-        const sp = mesh(new THREE.ConeGeometry(0.024, 0.15, 6), glow, s * 0.05 * sx, 0.09, 0, p, false);
-        sp.rotation.z = -s * 0.5;
-      }
-    }
-    // Cinturón y escarcelas laterales abiertas al frente (las piernas nunca atraviesan la armadura)
-    if (hips) {
-      const bt = mesh(new THREE.CylinderGeometry(0.175 * sx, 0.185 * sx, 0.08, 16), trim, 0, 0.04, 0.005, hips);
-      bt.scale.set(1.08, 1, 0.84);
-      for (const s of [-1, 1]) {
-        const flap = mesh(new THREE.BoxGeometry(0.04, 0.22, 0.15 * sz), main, s * 0.19 * sx, -0.09, 0.0, hips);
-        flap.rotation.z = s * 0.18;
-      }
-    }
-    // Capa de batalla para tiers 1..4
-    if (t >= 1) {
-      const cg = new THREE.PlaneGeometry((0.48 + t * 0.03) * sx, 0.85 + t * 0.07, 1, 6); cg.translate(0, -0.45, 0);
-      const cp = mesh(cg, t === 3 ? acc : (t === 4 ? main : acc), 0, 0.16, -0.145 * sz, back);
-      cp.rotation.x = 0.20; Hm.cape = cp;
-    }
-  } else if (cls === 'hechicero') {
-    // Manto arcano superior ceñido y estola bordada
-    const torso = mesh(new THREE.CylinderGeometry(0.188 * sx, 0.172 * sx, 0.36, 18), main, 0, 0.015, 0.008, back);
-    torso.scale.set(1.08, 1, 0.82 * sz);
-    mesh(new THREE.BoxGeometry(0.075 * sx, 0.35, 0.05 * sz), trim, 0, 0.015, 0.14 * sz, back);
-    if (t >= 1) {
-      const collar = mesh(new THREE.CylinderGeometry((0.18 + t * 0.012) * sx, 0.145 * sx, 0.13 + t * 0.018, 16, 1, true, Math.PI * 0.55, Math.PI * 0.9), trim, 0, 0.185, -0.02, back);
-      collar.material.side = THREE.DoubleSide;
-    }
-    for (const s of [-1, 1]) {
-      const sh = mesh(new THREE.BoxGeometry((0.135 + t * 0.014) * sx, 0.036, (0.145 + t * 0.01) * sz), t >= 2 ? trim : main, s * 0.195 * sx, 0.14, 0.005, back);
-      sh.rotation.z = -s * (t >= 3 ? -0.25 : 0.22);
-      if (t >= 3) {
-        const orb = mesh(new THREE.OctahedronGeometry(0.048, 0), glow, s * 0.27 * sx, 0.23, 0.02, back, false);
-        if (!Hm.floatOrbs) Hm.floatOrbs = [];
-        Hm.floatOrbs.push({ m: orb, baseY: 0.23, ph: s });
-      }
-    }
-    if (t >= 2) mesh(new THREE.OctahedronGeometry(0.048, 0), glow, 0, 0.065, 0.165 * sz, back, false);
-    // Faja dorada + abrigo arcano de faldón abierto al frente (CERO recorte con las piernas al caminar)
-    if (hips) {
-      const sash = mesh(new THREE.CylinderGeometry(0.175 * sx, 0.185 * sx, 0.08, 18), trim, 0, 0.04, 0.005, hips);
-      sash.scale.set(1.08, 1, 0.84);
-      // Faldón trasero largo y faldones laterales inclinados hacia afuera
-      const backTail = new THREE.PlaneGeometry(0.36 * sx, 0.64, 1, 4); backTail.translate(0, -0.32, 0);
-      const btM = mesh(backTail, main, 0, 0.01, -0.145 * sz, hips);
-      btM.material.side = THREE.DoubleSide; btM.rotation.x = 0.28;
-      for (const s of [-1, 1]) {
-        const sideTail = new THREE.PlaneGeometry(0.22 * sz, 0.56, 1, 4); sideTail.translate(0, -0.28, 0);
-        const stM = mesh(sideTail, main, s * 0.19 * sx, 0.01, -0.02, hips);
-        stM.material.side = THREE.DoubleSide;
-        stM.rotation.y = s * Math.PI * 0.45;
-        stM.rotation.z = s * 0.24;
-      }
-    }
-    // Capa arcana para tiers 1..4
-    if (t >= 1) {
-      const cg = new THREE.PlaneGeometry((0.50 + t * 0.025) * sx, 0.92, 1, 6); cg.translate(0, -0.46, 0);
-      const cp = mesh(cg, t >= 3 ? main : acc, 0, 0.17, -0.145 * sz, back);
-      cp.rotation.x = 0.20; Hm.cape = cp;
-    }
-  } else {
-    // Cota / armadura ágil de Arquera + carcaj en la espalda
-    const bodice = mesh(new THREE.CylinderGeometry(0.172 * sx, 0.148 * sx, 0.34, 18), main, 0, 0.015, 0.008, back);
-    bodice.scale.set(1.08, 1, 0.80 * sz);
-    const strap = mesh(new THREE.BoxGeometry(0.036, 0.33, 0.04 * sz), trim, 0, 0.02, 0.135 * sz, back);
-    strap.rotation.z = 0.52;
-    if (t >= 2) mesh(new THREE.OctahedronGeometry(0.040, 0), glow, 0, 0.075, 0.145 * sz, back, false);
-    // Hombreras ágiles / aladas
-    const sides = t === 0 ? [-1] : [-1, 1];
-    for (const s of sides) {
-      const p = new THREE.Group(); p.position.set(s * (0.19 + t * 0.005) * sx, 0.13, 0.005); back.add(p);
-      const gd = mesh(new THREE.SphereGeometry((0.072 + t * 0.008) * (girl ? 0.86 : 1), 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), t >= 2 ? trim : main, 0, 0, 0, p);
-      gd.scale.set(1.05, 0.65, 0.96); gd.rotation.z = -s * 0.35;
-      if (t >= 3) {
-        const wing = mesh(new THREE.BoxGeometry(0.022, 0.15, 0.085), t === 4 ? glow : trim, s * 0.045 * sx, 0.075, -0.02, p);
-        wing.rotation.z = -s * 0.48; wing.rotation.x = -0.25;
-      }
-    }
-    // Carcaj con flechas en la espalda
-    const qv = new THREE.Group(); qv.position.set(-0.075 * sx, 0.05, -0.145 * sz); qv.rotation.z = 0.42; back.add(qv);
-    mesh(new THREE.CylinderGeometry(0.042, 0.032, 0.40, 10), t >= 2 ? trim : main, 0, 0, 0, qv);
-    for (let i = -1; i <= 1; i++) mesh(new THREE.ConeGeometry(0.016, 0.075, 5), t >= 3 ? glow : acc, i * 0.016, 0.23, (i === 0 ? 0.014 : -0.01), qv);
-    // Cinturón y escarcelas laterales abiertas al frente (sin recorte con piernas)
-    if (hips) {
-      const bt = mesh(new THREE.CylinderGeometry(0.165 * sx, 0.175 * sx, 0.075, 16), trim, 0, 0.04, 0.005, hips);
-      bt.scale.set(1.08, 1, 0.84);
-      const rear = new THREE.PlaneGeometry(0.28 * sx, 0.30, 1, 2); rear.translate(0, -0.15, 0);
-      const rM = mesh(rear, main, 0, 0.01, -0.14 * sz, hips);
-      rM.material.side = THREE.DoubleSide; rM.rotation.x = 0.28;
-      for (const s of [-1, 1]) {
-        const sp = new THREE.PlaneGeometry(0.17 * sz, 0.28, 1, 2); sp.translate(0, -0.14, 0);
-        const sM = mesh(sp, main, s * 0.175 * sx, 0.01, -0.01, hips);
-        sM.material.side = THREE.DoubleSide; sM.rotation.y = s * Math.PI * 0.48; sM.rotation.z = s * 0.24;
-      }
-    }
-    // Media capa de viento para tiers 1..4
-    if (t >= 1) {
-      const cg = new THREE.PlaneGeometry((0.40 + t * 0.025) * sx, 0.72 + t * 0.05, 1, 6); cg.translate(0, -0.37, 0);
-      const cp = mesh(cg, t >= 3 ? main : acc, 0, 0.15, -0.14 * sz, back);
-      cp.rotation.x = 0.20; Hm.cape = cp;
-    }
-  }
-}
-
-function attachBoots3D(Hm, it, fallbackCls) {
-  if (!Hm.legL || !Hm.legR || !it) return;
-  const { main, trim, glow, cls, tier: t } = armorMats(it, fallbackCls);
-  const rTop = Hm.girl ? 0.064 : 0.072, rBot = Hm.girl ? 0.050 : 0.056;
-  for (const [leg, foot] of [[Hm.legL, Hm.footL], [Hm.legR, Hm.footR]]) {
-    // Greba / bota ajustada sobre la espinilla (+Y apunta hacia el tobillo en Mixamo y RPM)
-    mesh(new THREE.CylinderGeometry(rTop, rBot, 0.26, 12), main, 0, 0.25, 0, leg);
-    mesh(new THREE.TorusGeometry(rTop + 0.006, 0.012, 8, 14), trim, 0, 0.13, 0, leg).rotation.x = Math.PI / 2;
-    if (t >= 2) {
-      const knee = mesh(new THREE.SphereGeometry(rTop * 0.85, 10, 8), t >= 3 ? trim : main, 0, 0.09, 0.032, leg);
-      knee.scale.set(1, 1.12, 0.7);
-    }
-    if (t >= 3) {
-      mesh(new THREE.TorusGeometry(rBot + 0.008, 0.011, 8, 14), glow, 0, 0.36, 0, leg, false).rotation.x = Math.PI / 2;
-    }
-    if (foot && Hm.procedural) {
-      const toe = mesh(new THREE.BoxGeometry(rBot * 2.1, 0.20, 0.105), cls === 'caballero' ? trim : main, 0, 0.06, -0.012, foot);
-      toe.position.z = -0.012;
-    }
-  }
+// ---------------- set de armadura (gancho) ----------------
+// v0.5.5: se quitaron las piezas procedurales de casco/peto/hombreras/guantes/botas
+// (attachHelm3D, attachArmor3D, attachBoots3D) porque se veían mal. Los objetos de armadura
+// siguen existiendo en la lógica (inventario, equipar, estadísticas) pero NO se dibujan.
+// Aquí se integrará un set de armadura GLB (CC0): cargarlo en assets3d.js/loadModels,
+// clonarlo con SkeletonUtils y enlazar sus huesos al esqueleto del héroe (Hm.body).
+// `setId` = objeto de armadura equipado ({ kind, cls, tier, lvl, exc }) o null.
+function attachArmorSet(Hm, setId) {
+  if (!Hm || !setId) return;
+  // TODO: set de armadura GLB nuevo.
 }
 
 // ---------------- licra ajustada de cuerpo completo para todos los personajes ----------------
@@ -2243,7 +1961,7 @@ function buildHero(o, base, key) {
   const m = SkeletonUtils.clone(base.scene);
   m.scale.setScalar(k); m.position.y = -base.minY * k;
   Hm.body.add(m);
-  const a = o.armor, excGlow = a && a.exc ? 0x2aff00 : (a && a.lvl >= 9 ? 0xffb020 : 0);
+  const a = o.gearGlow || o.armor, excGlow = a && a.exc ? 0x2aff00 : (a && a.lvl >= 9 ? 0xffb020 : 0);
   m.traverse(c => {
     if (!c.isMesh) return;
     c.material = c.material.clone(); c.castShadow = true; c.receiveShadow = true;
@@ -2278,7 +1996,7 @@ function buildHero(o, base, key) {
   }
   if (o.weapon) attachWeapon(Hm, o.weapon);
   if (o.wings) attachWings(Hm, o.wings);
-  else if (key === 'arquera_f') attachFairyWings(Hm);
+  // v0.5.5: la elfa ya no lleva alas de hada por defecto (las alas se fabrican en la Forja).
   if (o.aura) {
     const r = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.85, 48), glowMat(o.aura, 0.5)); r.rotation.x = -Math.PI / 2; r.position.y = 0.05; Hm.root.add(r); Hm.aura = r;
     const r2 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.9, 24, 1, true), glowMat(o.aura, 0.025)); r2.position.y = 0.95; Hm.root.add(r2);
@@ -2317,7 +2035,7 @@ function buildChar(o) {
   m.scale.setScalar(base.scale * k); m.position.y = -base.minY * base.scale * k;
   if (base.rotY) m.rotation.y = base.rotY;
   Hm.body.add(m);
-  const a = o.armor, cls = o.cls || 'caballero';
+  const a = o.gearGlow || o.armor, cls = o.cls || 'caballero';
   const bSet = o.boots ? armorSet3D(o.boots, cls).set : null;
   const lycraCol = o.lycra ?? (cls === 'caballero' ? 0x22252e : cls === 'hechicero' ? 0x1e2036 : 0x1d2924);
   const seamCol = o.lycraSeam ?? (cls === 'caballero' ? 0x5c242a : cls === 'hechicero' ? 0x454c82 : 0x355c47);
@@ -2403,8 +2121,7 @@ function buildChar(o) {
       }
     }
   }
-  if (o.helm) attachHelm3D(Hm, o.helm, o.cls);
-  else if (o.hat) {
+  if (o.hat) {
     const hm = M(o.hatCol ?? 0x2d1f5a, { r: 0.85, nm: TEX.furN });
     mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.02, 24), hm, 0, 0.20, 0, Hm.headS);
     const cone = mesh(new THREE.ConeGeometry(0.14, 0.44, 18), hm, 0, 0.42, -0.03, Hm.headS); cone.rotation.x = -0.25;
@@ -2414,15 +2131,14 @@ function buildChar(o) {
     mesh(new THREE.CylinderGeometry(0.125, 0.115, 0.07, 12, 1, true), gm, 0, 0.22, 0, Hm.headS);
     for (let i = 0; i < 6; i++) mesh(new THREE.ConeGeometry(0.024, 0.1, 5), gm, Math.cos(i * 1.047) * 0.12, 0.29, Math.sin(i * 1.047) * 0.12, Hm.headS);
   }
-  if (o.armor) attachArmor3D(Hm, o.armor, o.cls);
-  else if (o.cape != null && Hm.back) {
+  if (o.cape != null && Hm.back) {
     // capa de lana curvada que envuelve la espalda y se ensancha hacia abajo
     const cg = new THREE.CylinderGeometry(0.17, 0.33, 0.95, 14, 6, true, Math.PI - 1.15, 2.3); cg.translate(0, -0.47, 0);
     const cm = clothMat(null, o.cape, 'wool'); cm.side = THREE.DoubleSide;
     const cp = mesh(cg, cm, 0, 0.19, 0.02, Hm.back);
     cp.rotation.x = 0.12; Hm.cape = cp;
   }
-  if (o.boots) attachBoots3D(Hm, o.boots, o.cls);
+  attachArmorSet(Hm, o.armorSet);
   if (o.weapon) attachWeapon(Hm, o.weapon);
   if (o.wings) attachWings(Hm, o.wings);
   if (o.aura) {
@@ -2971,7 +2687,9 @@ function buildPlayer(p) {
   const e = p.eq, set9 = e.armor && e.helm && e.boots && Math.min(e.armor.lvl, e.helm.lvl, e.boots.lvl) >= 9;
   const sex = (p.sex === 'm' || p.sex === 'f') ? p.sex : (p.cls === 'arquera' ? 'f' : 'm');
   return buildChar({
-    ...CLS3[p.cls], cls: p.cls, sex, armor: e.armor, helm: e.helm, boots: e.boots, gloves: !!e.armor && e.armor.tier >= 2,
+    // v0.5.5: la armadura equipada ya no se dibuja (solo brillo exc/+9 vía gearGlow y aura del set +9).
+    // armorSet = gancho para el futuro set GLB (attachArmorSet).
+    ...CLS3[p.cls], cls: p.cls, sex, gearGlow: e.armor, armorSet: e.armor,
     weapon: e.weapon, wings: e.wings, aura: set9 ? 0xffc93c : null
   });
 }

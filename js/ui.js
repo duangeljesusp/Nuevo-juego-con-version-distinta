@@ -325,7 +325,7 @@ const UI = {
     else goal = 'Derrota al Rey Escarcha en lo más profundo de las Ruinas Heladas.';
     const tips = [];
     if (p.points > 0) tips.push(`Tienes <b>${p.points}</b> puntos sin repartir. Abre tu personaje con <b>C</b>.`);
-    if (!p.eq.wings) tips.push('Meta grande: crear las <b>Alas del Alba</b> con Morgo (objeto +4 o más + Gema del Caos + 15.000 zen).');
+    if (!p.eq.wings) tips.push('Meta grande: fabricar <b>alas</b> con Morgo (arma +6 o más + Joya del Caos; 60-75 % de éxito).');
     const w = p.eq.weapon;
     if (w && w.lvl < 6) tips.push('Usa Gemas de Bendición sobre tu arma para subirla hasta +6 sin riesgo.');
     $('#guide-body').innerHTML = `
